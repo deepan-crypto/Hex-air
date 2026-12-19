@@ -2,7 +2,6 @@
 
 **AWS-native serverless microservices, H3 geospatial lakehouse, and outdoor ground advisor — helping both older adults (`Elder`) and cricket teams (`Cricket`) choose lower-exposure grounds and better time windows in winter.**
 
-> Built solo from scratch for **Winter Hacks (Dec 17–20, 2026)**.  
 > **Live App:** `<AMPLIFY_URL>` · **API:** `<API_GATEWAY_URL>` · **Demo (<3 min):** `<URL>`
 
 ---
