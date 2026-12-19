@@ -160,6 +160,15 @@ def lambda_handler(event: dict[str, Any], context: Any) -> dict[str, Any]:
     silver_s3_path = f"s3://{bucket}/{silver_prefix}"
     if silver_rows:
         df = pd.DataFrame(silver_rows)
+        for col in ("lat", "lon", "returned_lat", "returned_lon", "value", "lag_minutes", "wind_speed_10m", "visibility", "temperature_2m", "relative_humidity_2m"):
+            if col in df.columns:
+                df[col] = pd.to_numeric(df[col], errors="coerce").astype("float64")
+        for col in ("source_resolution_km", "weather_code"):
+            if col in df.columns:
+                df[col] = pd.to_numeric(df[col], errors="coerce").astype("Int64")
+        for col in ("is_late_arrival", "unit_coerced"):
+            if col in df.columns:
+                df[col] = df[col].astype("bool")
         wr.s3.to_parquet(
             df=df,
             path=silver_s3_path,

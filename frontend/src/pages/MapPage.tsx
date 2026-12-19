@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
+import AreaSearchInput from '../components/AreaSearchInput';
 import HexMapCanvas, { type BasemapMode } from '../components/HexMapCanvas';
 import { fetchGraph, fetchGrounds, fetchRecommend } from '../api/client';
 import { CPCB_BAND_STYLE } from '../data/fallbackData';
@@ -236,21 +237,14 @@ export default function MapPage({
           <div className="flex flex-col">
             <section className="p-lg border-b border-outline flex flex-col gap-md bg-hero-gradient">
               <div className="flex flex-col gap-xs">
-                <label htmlFor="map-ground-select" className="font-label text-label-xs uppercase text-ink-muted">
-                  SELECTED GROUND
-                </label>
-                <select
-                  id="map-ground-select"
-                  value={effectiveGroundId}
-                  onChange={(e) => onSelectGround(e.target.value)}
-                  className="bg-surface border border-outline rounded-sm px-sm py-xs font-title text-title-sm text-on-surface cursor-pointer"
-                >
-                  {grounds.map((g) => (
-                    <option key={g.ground_id} value={g.ground_id}>
-                      {g.name}
-                    </option>
-                  ))}
-                </select>
+                <span className="font-label text-label-xs uppercase text-ink-muted">
+                  ENTER OR SELECT AREA / GROUND
+                </span>
+                <AreaSearchInput
+                  grounds={grounds}
+                  selectedGroundId={effectiveGroundId}
+                  onSelectGround={onSelectGround}
+                />
               </div>
 
               {selectedGround && (

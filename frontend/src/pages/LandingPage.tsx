@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
+import AreaSearchInput from '../components/AreaSearchInput';
 import HexMapCanvas, { type BasemapMode } from '../components/HexMapCanvas';
 import { fetchGrounds } from '../api/client';
 import { CPCB_BAND_STYLE, CONFIDENCE_BADGE_GLYPH } from '../data/fallbackData';
@@ -145,6 +146,19 @@ export default function LandingPage({
                 AWS-native serverless microservices, H3 geospatial lakehouse, and rule-based outdoor advisor separating air-quality severity from sensor confidence.
               </p>
             </div>
+
+            {grounds.length > 0 && (
+              <div className="flex flex-col gap-xs">
+                <span className="font-label text-label-xs uppercase text-ink-muted">
+                  ENTER OR SELECT AREA / GROUND
+                </span>
+                <AreaSearchInput
+                  grounds={grounds}
+                  selectedGroundId={selectedGroundId}
+                  onSelectGround={onSelectGround}
+                />
+              </div>
+            )}
 
             {active && (
               <div className="border border-outline bg-surface p-lg flex flex-col gap-md transition-all duration-200 hover:border-primary/60">

@@ -112,7 +112,7 @@ def _run_athena_query(query_id: str) -> dict[str, Any]:
     state = "QUEUED"
     stats: dict[str, Any] = {}
     reason = ""
-    for _ in range(30):
+    for _ in range(44):
         exec_resp = athena_client.get_query_execution(QueryExecutionId=qid)
         status_obj = exec_resp["QueryExecution"]["Status"]
         state = status_obj["State"]
@@ -237,7 +237,7 @@ def lambda_handler(event: dict[str, Any], context: Any) -> dict[str, Any]:
             except Exception:
                 pass
 
-        runs_resp = dynamodb.Table(os.environ["RUNS_TABLE"]).scan(Limit=15)
+        runs_resp = dynamodb.Table(os.environ["RUNS_TABLE"]).scan()
         recent_runs = sorted(
             _from_ddb(runs_resp.get("Items") or []),
             key=lambda r: str(r.get("updated_at") or ""),

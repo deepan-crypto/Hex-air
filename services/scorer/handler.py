@@ -423,7 +423,7 @@ def lambda_handler(event: dict[str, Any], context: Any) -> dict[str, Any]:
         }
     ]
 
-    # Write Gold Parquet datasets idempotently
+    # Write Gold Parquet datasets idempotently with explicit Glue-aligned dtypes
     gold_tables = {
         "gold/assessments/": (gold_assessment_rows, ["dt", "persona"]),
         "gold/reroutes/": (gold_reroute_rows, ["dt", "persona"]),
@@ -433,8 +433,30 @@ def lambda_handler(event: dict[str, Any], context: Any) -> dict[str, Any]:
     for prefix, (rows, part_cols) in gold_tables.items():
         _delete_prefix(bucket, prefix)
         if rows:
+            df_gold = pd.DataFrame(rows)
+            for int_col in (
+                "source_resolution_km",
+                "aqi",
+                "bronze_count",
+                "quarantine_count",
+                "recovered_count",
+                "dlq_count",
+                "silver_count",
+                "gold_count",
+                "insufficient_for_naqi_count",
+                "low_confidence_fallback_count",
+                "rejected_count",
+            ):
+                if int_col in df_gold.columns:
+                    df_gold[int_col] = pd.to_numeric(df_gold[int_col], errors="coerce").astype("Int64")
+            for float_col in ("pm25", "who_pm25_ratio", "straight_line_km"):
+                if float_col in df_gold.columns:
+                    df_gold[float_col] = pd.to_numeric(df_gold[float_col], errors="coerce").astype("float64")
+            for bool_col in ("fallback_promoted", "enable_unit_coercion"):
+                if bool_col in df_gold.columns:
+                    df_gold[bool_col] = df_gold[bool_col].astype("bool")
             wr.s3.to_parquet(
-                df=pd.DataFrame(rows),
+                df=df_gold,
                 path=f"s3://{bucket}/{prefix}",
                 dataset=True,
                 mode="overwrite",

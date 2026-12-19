@@ -103,7 +103,13 @@ def fetch_openaq_delhi(
     except Exception as exc:
         return [], {"openaq_status": f"ERROR:{type(exc).__name__}", "key_used": key_label, "locations_queried": 0}
 
-    locations = (loc_resp.get("results") or [])[:max_locations]
+    raw_locations = loc_resp.get("results") or []
+    # Prioritize locations with freshest datetimeLast so active 2026 stations come before historical/stale ones
+    locations = sorted(
+        raw_locations,
+        key=lambda l: ((l.get("datetimeLast") or {}).get("utc") or ""),
+        reverse=True,
+    )[:max_locations]
     records: list[dict[str, Any]] = []
     queried = 0
 
@@ -131,6 +137,7 @@ def fetch_openaq_delhi(
         if not sensor_meta:
             continue
 
+        freshest_loc_dt: datetime | None = None
         # Latest values snapshot per location
         try:
             latest_resp, used = _openaq_get_with_failover(
@@ -151,6 +158,9 @@ def fetch_openaq_delhi(
                 norm_param, unit = sensor_meta[int(sid)]
                 dt_obj = item.get("datetime") or {}
                 ev_ts = dt_obj.get("utc") or dt_obj.get("local")
+                parsed_ev = parse_utc_timestamp(ev_ts)
+                if parsed_ev and (freshest_loc_dt is None or parsed_ev > freshest_loc_dt):
+                    freshest_loc_dt = parsed_ev
                 records.append(
                     {
                         "source": "openaq_v3",
@@ -169,6 +179,10 @@ def fetch_openaq_delhi(
                 )
         except Exception:
             pass
+
+        # Skip /hours calls for stations stale > 72h so Lambda stays well under timeout
+        if freshest_loc_dt is not None and (now_dt - freshest_loc_dt).total_seconds() > 72 * 3600:
+            continue
 
         # 24h hourly series for PM2.5 + available pollutants (tight UTC bounds avoid 408 timeouts)
         q = urllib.parse.urlencode({"date_from": date_from, "date_to": date_to, "limit": 48})

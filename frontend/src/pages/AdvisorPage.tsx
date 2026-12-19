@@ -10,6 +10,7 @@ import {
   XAxis,
   YAxis,
 } from 'recharts';
+import AreaSearchInput from '../components/AreaSearchInput';
 import { fetchGrounds, fetchRecommend, fetchWindows } from '../api/client';
 import { CPCB_BAND_STYLE, CONFIDENCE_BADGE_GLYPH } from '../data/fallbackData';
 import type {
@@ -141,36 +142,14 @@ export default function AdvisorPage({
         aria-label="Selected ground and provenance"
         className="bg-surface border-b border-outline px-xl py-md flex flex-wrap items-center justify-between gap-md"
       >
-        <div className="flex flex-wrap items-center gap-lg">
-          <div className="relative inline-flex items-center">
-            <label htmlFor="ground-select" className="sr-only">
-              Select ground
-            </label>
-            <select
-              id="ground-select"
-              value={selectedGround.ground_id}
-              onChange={(e) => onSelectGround(e.target.value)}
-              className="appearance-none bg-canvas border border-outline rounded-sm pl-md pr-2xl py-xs font-mono text-mono-sm tabular-nums text-on-surface focus:outline-none focus-visible:ring-2 focus-visible:ring-primary cursor-pointer"
-            >
-              {grounds.map((g) => (
-                <option key={g.ground_id} value={g.ground_id}>
-                  {g.name} · Res8 {g.h3_res8} · {g.provenance}
-                </option>
-              ))}
-            </select>
-            <svg
-              width="14"
-              height="14"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="2"
-              aria-hidden="true"
-              className="pointer-events-none absolute right-sm text-ink-muted"
-            >
-              <polyline points="6 9 12 15 18 9" />
-            </svg>
-          </div>
+        <div className="flex flex-wrap items-center gap-lg flex-1 min-w-[280px]">
+          <AreaSearchInput
+            grounds={grounds}
+            selectedGroundId={selectedGround.ground_id}
+            onSelectGround={onSelectGround}
+            showH3Meta
+            className="w-full sm:w-[440px]"
+          />
           <span className="font-mono text-mono-sm tabular-nums text-ink-muted">
             Max radius: {maxKm.toFixed(1)} km (straight-line)
           </span>

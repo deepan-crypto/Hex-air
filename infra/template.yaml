@@ -145,6 +145,9 @@ Resources:
           OutputFormat: org.apache.hadoop.hive.ql.io.HiveIgnoreKeyTextOutputFormat
           SerdeInfo:
             SerializationLibrary: org.openx.data.jsonserde.JsonSerDe
+            Parameters:
+              ignore.malformed.json: 'true'
+              case.insensitive: 'true'
           Columns:
             - Name: detail
               Type: string
@@ -230,6 +233,16 @@ Resources:
               Type: bigint
             - Name: attribution
               Type: string
+            - Name: wind_speed_10m
+              Type: double
+            - Name: visibility
+              Type: double
+            - Name: temperature_2m
+              Type: double
+            - Name: relative_humidity_2m
+              Type: double
+            - Name: weather_code
+              Type: bigint
 
   GoldAssessmentsTable:
     Type: AWS::Glue::Table
@@ -356,15 +369,13 @@ Resources:
       CompatibleArchitectures:
         - x86_64
       RetentionPolicy: Delete
-    Metadata:
-      BuildMethod: makefile
 
   FetcherFunction:
     Type: AWS::Serverless::Function
     Properties:
       CodeUri: ../services/fetcher/
       Handler: handler.lambda_handler
-      Timeout: 60
+      Timeout: 120
       Layers:
         - !Ref SharedDomainLayer
       Environment:
