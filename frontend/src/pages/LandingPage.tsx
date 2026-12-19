@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import HexMapCanvas from '../components/HexMapCanvas';
+import HexMapCanvas, { type BasemapMode } from '../components/HexMapCanvas';
 import { fetchGrounds } from '../api/client';
 import { CPCB_BAND_STYLE, CONFIDENCE_BADGE_GLYPH } from '../data/fallbackData';
 import type { GroundAssessment, Persona } from '../types/hexair';
@@ -28,6 +28,8 @@ export default function LandingPage({
   onOfflineChange,
 }: LandingPageProps) {
   const [grounds, setGrounds] = useState<GroundAssessment[]>([]);
+  const [basemapMode, setBasemapMode] = useState<BasemapMode>('cyber_dark');
+  const [showRes7, setShowRes7] = useState(true);
   const [showCamsRect, setShowCamsRect] = useState(true);
   const [showRes4, setShowRes4] = useState(false);
 
@@ -56,19 +58,52 @@ export default function LandingPage({
             grounds={grounds}
             selectedGroundId={selectedGroundId}
             onSelectGround={onSelectGround}
+            basemapMode={basemapMode}
             showRes8
+            showRes7={showRes7}
             showCamsRect={showCamsRect}
             showRes4={showRes4}
             showEdges={false}
-            pitch={48}
-            zoom={10.8}
+            pitch={46}
+            zoom={11.1}
           />
 
           {/* Top-left Resolution Honesty Controls */}
           <div className="absolute top-lg left-lg z-10 bg-surface/95 backdrop-blur-xs border border-outline p-md flex flex-col gap-xs shadow-sm">
-            <span className="font-label text-label-xs uppercase text-ink-muted">
-              RESOLUTION HONESTY OVERLAY
-            </span>
+            <div className="flex items-center justify-between gap-md">
+              <span className="font-label text-label-xs uppercase text-ink-muted">
+                RESOLUTION HONESTY
+              </span>
+              <div className="inline-flex border border-outline rounded-sm overflow-hidden">
+                <button
+                  type="button"
+                  onClick={() => setBasemapMode('cyber_dark')}
+                  className={`px-xs py-0.5 font-mono text-mono-sm cursor-pointer ${
+                    basemapMode === 'cyber_dark' ? 'bg-primary text-on-primary' : 'bg-surface text-ink-muted'
+                  }`}
+                >
+                  Cyber
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setBasemapMode('city_street')}
+                  className={`px-xs py-0.5 font-mono text-mono-sm border-l border-outline cursor-pointer ${
+                    basemapMode === 'city_street' ? 'bg-primary text-on-primary' : 'bg-surface text-ink-muted'
+                  }`}
+                >
+                  Street
+                </button>
+              </div>
+            </div>
+            <label className="inline-flex items-center gap-sm font-mono text-mono-sm text-on-surface cursor-pointer">
+              <input
+                type="checkbox"
+                checked={showRes7}
+                onChange={(e) => setShowRes7(e.target.checked)}
+                className="border-outline text-primary"
+              />
+              <span>H3 Res 7 City Mosaic</span>
+            </label>
             <label className="inline-flex items-center gap-sm font-mono text-mono-sm text-on-surface cursor-pointer">
               <input
                 type="checkbox"

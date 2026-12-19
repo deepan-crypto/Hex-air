@@ -3,14 +3,17 @@ import maplibregl from 'maplibre-gl';
 import { MapboxOverlay } from '@deck.gl/mapbox';
 import { ArcLayer, LineLayer, PolygonLayer, ScatterplotLayer, TextLayer } from '@deck.gl/layers';
 import { H3HexagonLayer } from '@deck.gl/geo-layers';
-import { cellToBoundary } from 'h3-js';
+import { cellToBoundary, gridDisk } from 'h3-js';
 import type { ConfidenceEdge, GroundAssessment, RankedCandidate } from '../types/hexair';
 import { CPCB_BAND_STYLE } from '../data/fallbackData';
+
+export type BasemapMode = 'cyber_dark' | 'city_street';
 
 export interface HexMapCanvasProps {
   grounds: GroundAssessment[];
   selectedGroundId: string;
   onSelectGround: (groundId: string) => void;
+  basemapMode?: BasemapMode;
   showRes8?: boolean;
   showRes7?: boolean;
   showCamsRect?: boolean;
@@ -23,141 +26,16 @@ export interface HexMapCanvasProps {
   className?: string;
 }
 
-const DELHI_MONOCHROME_STYLE: maplibregl.StyleSpecification = {
+const STYLE_URLS: Record<BasemapMode, string> = {
+  cyber_dark: 'https://basemaps.cartocdn.com/gl/dark-matter-gl-style/style.json',
+  city_street: 'https://basemaps.cartocdn.com/gl/voyager-gl-style/style.json',
+};
+
+const OFFLINE_FALLBACK_STYLE: maplibregl.StyleSpecification = {
   version: 8,
-  name: 'HexAir Monochrome Delhi NCR',
-  sources: {
-    'delhi-arterials': {
-      type: 'geojson',
-      data: {
-        type: 'FeatureCollection',
-        features: [
-          {
-            type: 'Feature',
-            properties: { kind: 'river' },
-            geometry: {
-              type: 'Polygon',
-              coordinates: [[
-                [77.265, 28.74],
-                [77.285, 28.68],
-                [77.295, 28.62],
-                [77.31, 28.55],
-                [77.332, 28.55],
-                [77.316, 28.62],
-                [77.305, 28.68],
-                [77.288, 28.74],
-                [77.265, 28.74],
-              ]],
-            },
-          },
-          {
-            type: 'Feature',
-            properties: { kind: 'park' },
-            geometry: {
-              type: 'Polygon',
-              coordinates: [[
-                [77.213, 28.589],
-                [77.226, 28.589],
-                [77.226, 28.597],
-                [77.213, 28.597],
-                [77.213, 28.589],
-              ]],
-            },
-          },
-          {
-            type: 'Feature',
-            properties: { kind: 'park' },
-            geometry: {
-              type: 'Polygon',
-              coordinates: [[
-                [77.187, 28.591],
-                [77.2, 28.591],
-                [77.2, 28.6],
-                [77.187, 28.6],
-                [77.187, 28.591],
-              ]],
-            },
-          },
-          {
-            type: 'Feature',
-            properties: { kind: 'ring' },
-            geometry: {
-              type: 'LineString',
-              coordinates: [
-                [77.14, 28.63],
-                [77.2, 28.68],
-                [77.27, 28.65],
-                [77.27, 28.56],
-                [77.2, 28.54],
-                [77.14, 28.57],
-                [77.14, 28.63],
-              ],
-            },
-          },
-          {
-            type: 'Feature',
-            properties: { kind: 'outer' },
-            geometry: {
-              type: 'LineString',
-              coordinates: [
-                [77.03, 28.66],
-                [77.18, 28.74],
-                [77.34, 28.69],
-                [77.35, 28.52],
-                [77.18, 28.42],
-                [77.01, 28.48],
-                [77.03, 28.66],
-              ],
-            },
-          },
-          {
-            type: 'Feature',
-            properties: { kind: 'axis' },
-            geometry: {
-              type: 'MultiLineString',
-              coordinates: [
-                [[76.98, 28.613], [77.39, 28.613]],
-                [[77.219, 28.4], [77.219, 28.76]],
-                [[77.06, 28.48], [77.34, 28.7]],
-                [[77.06, 28.7], [77.32, 28.5]],
-              ],
-            },
-          },
-        ],
-      },
-    },
-  },
-  layers: [
-    {
-      id: 'background',
-      type: 'background',
-      paint: { 'background-color': '#0D131A' },
-    },
-    {
-      id: 'yamuna-channel',
-      type: 'fill',
-      source: 'delhi-arterials',
-      filter: ['==', ['get', 'kind'], 'river'],
-      paint: { 'fill-color': '#131D28' },
-    },
-    {
-      id: 'delhi-parks',
-      type: 'fill',
-      source: 'delhi-arterials',
-      filter: ['==', ['get', 'kind'], 'park'],
-      paint: { 'fill-color': '#162421' },
-    },
-    {
-      id: 'delhi-roads',
-      type: 'line',
-      source: 'delhi-arterials',
-      filter: ['match', ['get', 'kind'], ['ring', 'outer', 'axis'], true, false],
-      paint: {
-        'line-color': '#253241',
-        'line-width': 1.35,
-      },
-    },
-  ],
+  name: 'HexAir Offline Vector Fallback',
+  sources: {},
+  layers: [{ id: 'bg', type: 'background', paint: { 'background-color': '#0D131A' } }],
 };
 
 function shortLabel(name: string): string {
@@ -168,15 +46,16 @@ export default function HexMapCanvas({
   grounds,
   selectedGroundId,
   onSelectGround,
+  basemapMode = 'cyber_dark',
   showRes8 = true,
-  showRes7 = false,
+  showRes7 = true,
   showCamsRect = true,
   showRes4 = false,
   showEdges = true,
   edges = [],
   nextGround = null,
-  pitch = 44,
-  zoom = 10.8,
+  pitch = 42,
+  zoom = 11.2,
   className = '',
 }: HexMapCanvasProps) {
   const wrapperRef = useRef<HTMLDivElement | null>(null);
@@ -185,6 +64,7 @@ export default function HexMapCanvas({
   const overlayRef = useRef<MapboxOverlay | null>(null);
 
   const [mapReady, setMapReady] = useState(false);
+  const [pulsePhase, setPulsePhase] = useState(0);
   const [webglError, setWebglError] = useState<string | null>(null);
   const [hoverInfo, setHoverInfo] = useState<{
     x: number;
@@ -196,6 +76,48 @@ export default function HexMapCanvas({
     () => grounds.find((g) => g.ground_id === selectedGroundId) || grounds[0],
     [grounds, selectedGroundId],
   );
+
+  // Subtle radar pulse animation for Cyber Hive target rings
+  useEffect(() => {
+    const id = window.setInterval(() => {
+      setPulsePhase((p) => (p + 1) % 24);
+    }, 90);
+    return () => window.clearInterval(id);
+  }, []);
+
+  // Build contiguous H3 Res 7 city mosaic using gridDisk around grounds
+  const res7MosaicData = useMemo(() => {
+    if (!showRes7 || grounds.length === 0) return [];
+    const cellMap = new Map<
+      string,
+      { hex: string; rgb: [number, number, number]; isCore: boolean; isModel: boolean }
+    >();
+
+    for (const g of grounds) {
+      if (!g.h3_res7) continue;
+      const rgb = (
+        CPCB_BAND_STYLE[g.exposure_band || 'INSUFFICIENT_DATA'] ||
+        CPCB_BAND_STYLE.INSUFFICIENT_DATA
+      ).rgb;
+      const isModel = g.data_source_type === 'MODEL_ESTIMATE';
+
+      let disk: string[] = [g.h3_res7];
+      try {
+        disk = gridDisk(g.h3_res7, 1);
+      } catch {
+        disk = [g.h3_res7];
+      }
+
+      for (const cell of disk) {
+        const isCore = cell === g.h3_res7;
+        const existing = cellMap.get(cell);
+        if (!existing || isCore) {
+          cellMap.set(cell, { hex: cell, rgb, isCore, isModel });
+        }
+      }
+    }
+    return Array.from(cellMap.values());
+  }, [grounds, showRes7]);
 
   const layers = useMemo(() => {
     const result: unknown[] = [];
@@ -210,9 +132,9 @@ export default function HexMapCanvas({
             data: [{ polygon: poly }],
             getPolygon: (d: { polygon: [number, number][] }) => d.polygon,
             filled: true,
-            getFillColor: [122, 130, 139, 18],
+            getFillColor: [148, 163, 184, 16],
             stroked: true,
-            getLineColor: [148, 163, 184, 180],
+            getLineColor: [148, 163, 184, 195],
             getLineWidth: 2,
             lineWidthMinPixels: 1.5,
             pickable: false,
@@ -239,9 +161,9 @@ export default function HexMapCanvas({
           data: [{ polygon: rectPoly }],
           getPolygon: (d: { polygon: [number, number][] }) => d.polygon,
           filled: true,
-          getFillColor: [56, 189, 248, 16],
+          getFillColor: [56, 189, 248, 12],
           stroked: true,
-          getLineColor: [123, 144, 155, 220],
+          getLineColor: [100, 116, 139, 210],
           getLineWidth: 2,
           lineWidthMinPixels: 1.5,
           pickable: false,
@@ -249,62 +171,100 @@ export default function HexMapCanvas({
       );
     }
 
-    // 3. Optional H3 Res 7 coarse neighborhood polygons
-    if (showRes7 && grounds.length > 0) {
-      const seenRes7 = new Set<string>();
-      const res7Items = grounds
-        .filter((g) => {
-          if (!g.h3_res7 || seenRes7.has(g.h3_res7)) return false;
-          seenRes7.add(g.h3_res7);
-          return true;
-        })
-        .map((g) => ({
-          id: g.h3_res7,
-          polygon: cellToBoundary(g.h3_res7, true),
-        }));
-
+    // 3. Translucent Contiguous H3 Res 7 City Mosaic (Stuttgart/Barcelona style over real streets)
+    if (showRes7 && res7MosaicData.length > 0) {
       result.push(
-        new PolygonLayer({
-          id: 'hex-res7-outlines',
-          data: res7Items,
-          getPolygon: (d: { polygon: [number, number][] }) => d.polygon,
+        new H3HexagonLayer<{
+          hex: string;
+          rgb: [number, number, number];
+          isCore: boolean;
+          isModel: boolean;
+        }>({
+          id: 'hex-res7-mosaic',
+          data: res7MosaicData,
+          highPrecision: true,
+          extruded: false,
           filled: true,
-          getFillColor: [91, 99, 108, 22],
           stroked: true,
-          getLineColor: [148, 163, 184, 150],
-          getLineWidth: 1.5,
+          getHexagon: (d) => d.hex,
+          getFillColor: (d) => {
+            const alpha = d.isCore ? (d.isModel ? 65 : 95) : d.isModel ? 36 : 55;
+            return [d.rgb[0], d.rgb[1], d.rgb[2], alpha];
+          },
+          getLineColor: (d) => [d.rgb[0], d.rgb[1], d.rgb[2], d.isCore ? 175 : 95],
           lineWidthMinPixels: 1,
           pickable: false,
         }),
       );
     }
 
-    // 4. H3 Res 8 3D Extruded Hexagons (Solid live monitor vs muted CAMS fallback)
+    // 4. Concentric Cyber Hive Radar Pulse Rings around selected ground
+    if (selectedGround) {
+      const t = pulsePhase / 24;
+      const pulseRadius = 450 + t * 1450;
+      const pulseAlpha = Math.round((1 - t) * 185);
+      result.push(
+        new ScatterplotLayer({
+          id: 'selected-radar-static-outer',
+          data: [selectedGround],
+          getPosition: (d: GroundAssessment) => [d.lon, d.lat, 8],
+          getRadius: 1500,
+          filled: true,
+          getFillColor: [56, 189, 248, 22],
+          stroked: true,
+          getLineColor: [56, 189, 248, 130],
+          lineWidthMinPixels: 1.5,
+        }),
+        new ScatterplotLayer({
+          id: 'selected-radar-pulse',
+          data: [selectedGround],
+          getPosition: (d: GroundAssessment) => [d.lon, d.lat, 10],
+          getRadius: pulseRadius,
+          filled: false,
+          stroked: true,
+          getLineColor: [56, 189, 248, pulseAlpha],
+          lineWidthMinPixels: 2,
+          updateTriggers: {
+            getRadius: [pulsePhase],
+            getLineColor: [pulsePhase],
+          },
+        }),
+      );
+    }
+
+    // 5. H3 Res 8 3D Extruded Target Ground Hexagons
     if (showRes8 && grounds.length > 0) {
       result.push(
         new H3HexagonLayer<GroundAssessment>({
           id: 'hex-res8-grounds',
           data: grounds,
+          highPrecision: true,
           pickable: true,
           autoHighlight: true,
-          highlightColor: [56, 189, 248, 95],
+          highlightColor: [56, 189, 248, 110],
           wireframe: false,
+          stroked: true,
           filled: true,
           extruded: true,
-          elevationScale: 7,
+          elevationScale: 5.5,
           getHexagon: (d) => d.h3_res8,
           getElevation: (d) => {
-            const base = Math.max(45, Math.min(280, d.pm25 ?? 65));
-            return d.ground_id === selectedGroundId ? base * 1.4 : base;
+            const base = Math.max(40, Math.min(260, d.pm25 ?? 65));
+            return d.ground_id === selectedGroundId ? base * 1.35 : base;
           },
           getFillColor: (d) => {
-            const rgb = (CPCB_BAND_STYLE[d.exposure_band || 'INSUFFICIENT_DATA'] || CPCB_BAND_STYLE.INSUFFICIENT_DATA).rgb;
-            const alpha = d.data_source_type === 'MODEL_ESTIMATE' ? 125 : 225;
+            const rgb = (
+              CPCB_BAND_STYLE[d.exposure_band || 'INSUFFICIENT_DATA'] ||
+              CPCB_BAND_STYLE.INSUFFICIENT_DATA
+            ).rgb;
+            const alpha = d.data_source_type === 'MODEL_ESTIMATE' ? 140 : 215;
             return [rgb[0], rgb[1], rgb[2], alpha];
           },
           getLineColor: (d) => {
             if (d.ground_id === selectedGroundId) return [56, 189, 248, 255];
-            return d.data_source_type === 'MODEL_ESTIMATE' ? [148, 163, 184, 185] : [246, 246, 243, 220];
+            return d.data_source_type === 'MODEL_ESTIMATE'
+              ? [148, 163, 184, 210]
+              : [255, 255, 255, 225];
           },
           lineWidthMinPixels: 2,
           onHover: (info) => {
@@ -327,16 +287,21 @@ export default function HexMapCanvas({
         }),
       );
 
-      // Ground names anchored above hexes
       result.push(
         new TextLayer<GroundAssessment>({
           id: 'ground-labels',
           data: grounds,
-          getPosition: (d) => [d.lon, d.lat, 1900],
+          getPosition: (d) => [d.lon, d.lat, 1550],
           getText: (d) => shortLabel(d.name),
-          getSize: 12,
-          getColor: (d) => (d.ground_id === selectedGroundId ? [56, 189, 248, 255] : [241, 245, 249, 230]),
-          getBackgroundColor: [11, 16, 23, 210],
+          getSize: 11,
+          getColor: (d) =>
+            d.ground_id === selectedGroundId
+              ? [56, 189, 248, 255]
+              : basemapMode === 'city_street'
+                ? [17, 19, 21, 255]
+                : [241, 245, 249, 240],
+          getBackgroundColor:
+            basemapMode === 'city_street' ? [255, 255, 255, 225] : [11, 16, 23, 215],
           background: true,
           backgroundPadding: [4, 2],
           fontFamily: 'IBM Plex Mono, monospace',
@@ -352,7 +317,7 @@ export default function HexMapCanvas({
       );
     }
 
-    // 5. Station -> Ground Confidence Edges + Ground -> Next Ground Straight-Line Arc
+    // 6. Station -> Ground Confidence Edges + Ground -> Next Ground Straight-Line Arc
     if (showEdges && selectedGround) {
       const liveEdges = edges.filter((e) => e.data_source_type === 'LIVE');
       if (liveEdges.length > 0) {
@@ -360,18 +325,16 @@ export default function HexMapCanvas({
           new LineLayer<ConfidenceEdge>({
             id: 'station-ground-edges',
             data: liveEdges,
-            getSourcePosition: (d) => [d.returned_lon, d.returned_lat, 20],
-            getTargetPosition: () => [selectedGround.lon, selectedGround.lat, 20],
-            getColor: [250, 204, 21, 225],
+            getSourcePosition: (d) => [d.returned_lon, d.returned_lat, 25],
+            getTargetPosition: () => [selectedGround.lon, selectedGround.lat, 25],
+            getColor: [250, 204, 21, 235],
             getWidth: (d) => Math.max(2, (d.contribution_pct / 100) * 5),
-            widthMinPixels: 2,
+            widthMinPixels: 2.5,
           }),
-        );
-        result.push(
           new ScatterplotLayer<ConfidenceEdge>({
             id: 'station-nodes',
             data: liveEdges,
-            getPosition: (d) => [d.returned_lon, d.returned_lat, 30],
+            getPosition: (d) => [d.returned_lon, d.returned_lat, 35],
             getFillColor: [250, 204, 21, 255],
             getLineColor: [15, 20, 25, 255],
             stroked: true,
@@ -379,8 +342,6 @@ export default function HexMapCanvas({
             radiusMinPixels: 6,
             getRadius: 240,
           }),
-        );
-        result.push(
           new TextLayer<ConfidenceEdge>({
             id: 'station-labels',
             data: liveEdges,
@@ -388,7 +349,7 @@ export default function HexMapCanvas({
             getText: (d) => `${d.station_id} · ${d.d_km} km`,
             getSize: 11,
             getColor: [254, 240, 138, 255],
-            getBackgroundColor: [15, 20, 25, 225],
+            getBackgroundColor: [15, 20, 25, 230],
             background: true,
             backgroundPadding: [4, 2],
             fontFamily: 'IBM Plex Mono, monospace',
@@ -406,7 +367,7 @@ export default function HexMapCanvas({
             getTargetPosition: (d) => [d.lon, d.lat],
             getSourceColor: [56, 189, 248, 255],
             getTargetColor: [34, 197, 94, 255],
-            getWidth: 3.5,
+            getWidth: 4,
             widthMinPixels: 3,
             greatCircle: false,
           }),
@@ -417,8 +378,11 @@ export default function HexMapCanvas({
     return result;
   }, [
     grounds,
+    res7MosaicData,
     selectedGround,
     selectedGroundId,
+    basemapMode,
+    pulsePhase,
     showRes8,
     showRes7,
     showCamsRect,
@@ -439,8 +403,8 @@ export default function HexMapCanvas({
     try {
       map = new maplibregl.Map({
         container: containerRef.current,
-        style: DELHI_MONOCHROME_STYLE,
-        center: [77.205, 28.59],
+        style: STYLE_URLS[basemapMode],
+        center: [77.212, 28.598],
         zoom,
         pitch,
         bearing: -10,
@@ -457,6 +421,12 @@ export default function HexMapCanvas({
       map.on('load', () => {
         setMapReady(true);
         map?.resize();
+      });
+
+      map.on('error', () => {
+        if (!mapReady && map) {
+          map.setStyle(OFFLINE_FALLBACK_STYLE);
+        }
       });
 
       if (wrapperRef.current && typeof ResizeObserver !== 'undefined') {
@@ -478,7 +448,7 @@ export default function HexMapCanvas({
         try {
           overlay.finalize();
         } catch {
-          // ignore cleanup error
+          // ignore cleanup
         }
       }
       map?.remove();
@@ -488,13 +458,19 @@ export default function HexMapCanvas({
     };
   }, [pitch, zoom]);
 
+  // Switch basemap live without tearing down MapLibre instance
+  useEffect(() => {
+    if (mapRef.current) {
+      mapRef.current.setStyle(STYLE_URLS[basemapMode]);
+    }
+  }, [basemapMode]);
+
   useEffect(() => {
     if (overlayRef.current) {
       overlayRef.current.setProps({ layers: layers as never[] });
     }
   }, [layers, mapReady]);
 
-  // Smooth pan when selected ground changes
   useEffect(() => {
     if (mapRef.current && mapReady && selectedGround) {
       mapRef.current.easeTo({
@@ -505,39 +481,10 @@ export default function HexMapCanvas({
     }
   }, [selectedGroundId, mapReady]);
 
-  // SVG Fallback if WebGL context is unavailable on host GPU
   if (webglError) {
-    const project = (lat: number, lon: number): [number, number] => {
-      const x = ((lon - 77.0) / 0.38) * 900 + 80;
-      const y = (1 - (lat - 28.42) / 0.32) * 520 + 60;
-      return [x, y];
-    };
-
     return (
-      <div ref={wrapperRef} className={`relative w-full h-full min-h-[520px] bg-map-canvas ${className}`}>
-        <svg viewBox="0 0 1060 640" className="w-full h-full block">
-          <rect width="1060" height="640" fill="#0D131A" />
-          {grounds.map((g) => {
-            const [cx, cy] = project(g.lat, g.lon);
-            const meta = CPCB_BAND_STYLE[g.exposure_band || 'INSUFFICIENT_DATA'] || CPCB_BAND_STYLE.INSUFFICIENT_DATA;
-            const isSel = g.ground_id === selectedGroundId;
-            return (
-              <g key={g.ground_id} className="cursor-pointer" onClick={() => onSelectGround(g.ground_id)}>
-                <polygon
-                  points={`${cx},${cy - 22} ${cx + 19},${cy - 11} ${cx + 19},${cy + 11} ${cx},${cy + 22} ${cx - 19},${cy + 11} ${cx - 19},${cy - 11}`}
-                  fill={meta.hex}
-                  fillOpacity={g.data_source_type === 'MODEL_ESTIMATE' ? 0.45 : 0.78}
-                  stroke={isSel ? '#38BDF8' : '#F6F6F3'}
-                  strokeWidth={isSel ? 3 : 1.5}
-                  strokeDasharray={g.data_source_type === 'MODEL_ESTIMATE' ? '4 3' : undefined}
-                />
-                <text x={cx} y={cy + 36} textAnchor="middle" fill="#F1F5F9" fontSize="11" fontFamily="IBM Plex Mono">
-                  {shortLabel(g.name)}
-                </text>
-              </g>
-            );
-          })}
-        </svg>
+      <div ref={wrapperRef} className={`relative w-full h-full min-h-[520px] bg-map-canvas flex items-center justify-center text-on-primary font-mono text-mono-sm ${className}`}>
+        WebGL map error: {webglError}
       </div>
     );
   }
@@ -546,7 +493,6 @@ export default function HexMapCanvas({
     <div ref={wrapperRef} className={`relative w-full h-full min-h-[520px] bg-map-canvas ${className}`}>
       <div ref={containerRef} className="absolute inset-0 w-full h-full" />
 
-      {/* Interactive Hex Hover Tooltip */}
       {hoverInfo && (
         <div
           className="pointer-events-none absolute z-20 bg-map-surface/95 border border-outline/40 px-md py-sm text-on-primary shadow-lg"
