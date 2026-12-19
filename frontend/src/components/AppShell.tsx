@@ -2,14 +2,9 @@ import React from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import type { Persona } from '../types/hexair';
 
-export type UiTheme = 'light' | 'slate' | 'dark';
-
 interface AppShellProps {
   persona: Persona;
   onPersonaChange: (p: Persona) => void;
-  theme: UiTheme;
-  onThemeChange: (t: UiTheme) => void;
-  offline: boolean;
   children: React.ReactNode;
 }
 
@@ -19,18 +14,9 @@ const NAV_ITEMS = [
   { to: '/pipeline', label: 'Pipeline' },
 ];
 
-const THEME_OPTIONS: { id: UiTheme; label: string }[] = [
-  { id: 'light', label: 'Light' },
-  { id: 'slate', label: 'Slate' },
-  { id: 'dark', label: 'Dark' },
-];
-
 export default function AppShell({
   persona,
   onPersonaChange,
-  theme,
-  onThemeChange,
-  offline,
   children,
 }: AppShellProps) {
   const { pathname } = useLocation();
@@ -96,31 +82,8 @@ export default function AppShell({
           </div>
         </nav>
 
-        {/* Right: Theme Switcher + Segmented Persona Toggle + Overview link */}
+        {/* Right: Segmented Persona Toggle + Overview link */}
         <div className="flex flex-wrap items-center gap-md py-xs">
-          <div role="group" aria-label="Theme selector" className="inline-flex border border-outline rounded-sm overflow-hidden">
-            {THEME_OPTIONS.map((t, idx) => {
-              const active = theme === t.id;
-              return (
-                <button
-                  key={t.id}
-                  type="button"
-                  aria-pressed={active}
-                  onClick={() => onThemeChange(t.id)}
-                  className={`px-sm py-xs font-mono text-mono-sm transition-colors duration-150 cursor-pointer ${
-                    idx > 0 ? 'border-l border-outline' : ''
-                  } ${
-                    active
-                      ? 'bg-surface-subtle text-on-surface font-semibold'
-                      : 'bg-surface text-ink-muted hover:text-on-surface'
-                  }`}
-                >
-                  {t.label}
-                </button>
-              );
-            })}
-          </div>
-
           <div role="group" aria-label="Activity profile" className="inline-flex border border-outline rounded-sm overflow-hidden">
             <button
               id="btn-elder"
@@ -158,19 +121,6 @@ export default function AppShell({
           </Link>
         </div>
       </header>
-
-      {/* Visible API_OFFLINE_DEMO banner only when live API is unreachable */}
-      {offline && (
-        <div
-          role="status"
-          className="bg-pipeline-gradient border-b border-outline px-xl py-xs flex flex-wrap items-center justify-between gap-sm font-mono text-mono-sm text-on-surface"
-        >
-          <span>
-            <strong>API_OFFLINE_DEMO</strong> · Live API unreachable or <code className="px-xs bg-surface border border-outline">VITE_API_BASE_URL</code> unset — interactive demo mode active.
-          </span>
-          <span className="text-ink-muted">Decision-support prototype — not medical advice.</span>
-        </div>
-      )}
 
       {children}
 

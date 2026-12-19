@@ -295,19 +295,17 @@ export default function HexMapCanvas({
           getText: (d) => shortLabel(d.name),
           getSize: 11,
           getColor: (d) =>
-            d.ground_id === selectedGroundId
-              ? [56, 189, 248, 255]
-              : basemapMode === 'city_street'
-                ? [17, 19, 21, 255]
-                : [241, 245, 249, 240],
-          getBackgroundColor:
-            basemapMode === 'city_street' ? [255, 255, 255, 225] : [11, 16, 23, 215],
+            d.ground_id === selectedGroundId ? [56, 189, 248, 255] : [241, 245, 249, 245],
+          getBackgroundColor: [11, 16, 23, 225],
           background: true,
-          backgroundPadding: [4, 2],
+          backgroundPadding: [5, 3],
           fontFamily: 'IBM Plex Mono, monospace',
           fontWeight: 600,
           getPixelOffset: [0, -14],
           pickable: true,
+          updateTriggers: {
+            getColor: [selectedGroundId],
+          },
           onClick: (info) => {
             if (info.object) {
               onSelectGround(info.object.ground_id);

@@ -221,8 +221,8 @@ export default function MapPage({
           </aside>
 
           {/* Minimal Bottom-Left Map Legend Bar */}
-          <div className="absolute bottom-lg left-lg z-10 bg-map-surface/95 border border-map-road px-md py-xs">
-            <p className="font-mono text-mono-sm tabular-nums text-on-primary">
+          <div className="absolute bottom-lg left-lg z-10 bg-[#14181D]/95 border border-[#242B33] px-md py-xs">
+            <p className="font-mono text-mono-sm tabular-nums text-[#F1F5F9]">
               CARTO Delhi Streets · Radar pulse: target hub · Yellow: Station→Ground · Cyan→Green arc: Next Ground ({nextGround ? `${nextGround.straight_line_km} km` : 'none'})
             </p>
           </div>

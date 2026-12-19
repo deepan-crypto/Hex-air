@@ -124,8 +124,8 @@ export default function LandingPage({
             </label>
           </div>
 
-          <div className="absolute bottom-lg left-lg z-10 bg-map-surface/95 border border-map-road px-md py-xs">
-            <p className="font-mono text-mono-sm text-on-primary">
+          <div className="absolute bottom-lg left-lg z-10 bg-[#14181D]/95 border border-[#242B33] px-md py-xs">
+            <p className="font-mono text-mono-sm text-[#F1F5F9]">
               Click any 3D hex cell · Solid bright edge = LIVE OpenAQ monitor · Muted cell = MODEL_ESTIMATE (~45 km grid)
             </p>
           </div>
