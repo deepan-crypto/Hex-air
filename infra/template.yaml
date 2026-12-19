@@ -1,0 +1,685 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Transform: AWS::Serverless-2016-10-31
+Description: HexAir — Serverless H3 Geospatial Lakehouse & Winter Ground Advisor (ap-south-1)
+
+Parameters:
+  OpenAqApiKey:
+    Type: String
+    NoEcho: true
+    Default: ''
+    Description: Primary OpenAQ v3 X-API-Key (optional; Open-Meteo continues if blank)
+  OpenAqApiKeyBackup:
+    Type: String
+    NoEcho: true
+    Default: ''
+    Description: Backup OpenAQ v3 X-API-Key for automatic 401/403/429 failover
+  PandasLayerArn:
+    Type: String
+    Default: arn:aws:lambda:ap-south-1:336392948345:layer:AWSSDKPandas-Python312:33
+    Description: AWS managed AWSSDKPandas Python 3.12 x86_64 layer ARN
+  AllowedOrigin:
+    Type: String
+    Default: '*'
+    Description: CORS Allow-Origin for HTTP API Gateway
+  EnableSchedule:
+    Type: String
+    Default: 'true'
+    AllowedValues:
+      - 'true'
+      - 'false'
+    Description: Enable hourly EventBridge ingest schedule
+
+Conditions:
+  IsScheduleEnabled: !Equals [!Ref EnableSchedule, 'true']
+
+Globals:
+  Function:
+    Runtime: python3.12
+    Architectures:
+      - x86_64
+    MemorySize: 256
+    Timeout: 30
+    Environment:
+      Variables:
+        DATA_BUCKET: !Ref DataBucket
+        SNAPSHOT_TABLE: !Ref SnapshotTable
+        RUNS_TABLE: !Ref RunsTable
+
+Resources:
+  DataBucket:
+    Type: AWS::S3::Bucket
+    Properties:
+      BucketEncryption:
+        ServerSideEncryptionConfiguration:
+          - ServerSideEncryptionByDefault:
+              SSEAlgorithm: AES256
+      PublicAccessBlockConfiguration:
+        BlockPublicAcls: true
+        BlockPublicPolicy: true
+        IgnorePublicAcls: true
+        RestrictPublicBuckets: true
+      LifecycleConfiguration:
+        Rules:
+          - Id: ExpireAthenaResults
+            Prefix: athena-results/
+            Status: Enabled
+            ExpirationInDays: 14
+
+  IngestDLQ:
+    Type: AWS::SQS::Queue
+    Properties:
+      MessageRetentionPeriod: 1209600
+
+  IngestQueue:
+    Type: AWS::SQS::Queue
+    Properties:
+      VisibilityTimeout: 360
+      MessageRetentionPeriod: 345600
+      RedrivePolicy:
+        deadLetterTargetArn: !GetAtt IngestDLQ.Arn
+        maxReceiveCount: 3
+
+  SnapshotTable:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - AttributeName: pk
+          AttributeType: S
+        - AttributeName: sk
+          AttributeType: S
+      KeySchema:
+        - AttributeName: pk
+          KeyType: HASH
+        - AttributeName: sk
+          KeyType: RANGE
+
+  RunsTable:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - AttributeName: pk
+          AttributeType: S
+        - AttributeName: sk
+          AttributeType: S
+      KeySchema:
+        - AttributeName: pk
+          KeyType: HASH
+        - AttributeName: sk
+          KeyType: RANGE
+
+  HexAirGlueDatabase:
+    Type: AWS::Glue::Database
+    Properties:
+      CatalogId: !Ref AWS::AccountId
+      DatabaseInput:
+        Name: !Sub '${AWS::StackName}_lakehouse'
+        Description: HexAir Medallion Lakehouse Catalog (DDL only, zero Spark ETL jobs)
+
+  QuarantineEventsTable:
+    Type: AWS::Glue::Table
+    Properties:
+      CatalogId: !Ref AWS::AccountId
+      DatabaseName: !Ref HexAirGlueDatabase
+      TableInput:
+        Name: quarantine_events
+        TableType: EXTERNAL_TABLE
+        Parameters:
+          classification: json
+          projection.enabled: 'true'
+          projection.reason.type: enum
+          projection.reason.values: MISSING_EVENT_TS,MISSING_COORDS,OUT_OF_RANGE_COORDS,NEGATIVE_CONCENTRATION,BAD_UNIT_FORMAT,UNSUPPORTED_AQI_SCALE,UNKNOWN_STATION
+          projection.dt.type: date
+          projection.dt.range: '2025-01-01,NOW'
+          projection.dt.format: yyyy-MM-dd
+          storage.location.template: !Sub 's3://${DataBucket}/quarantine/reason=${!reason}/dt=${!dt}/'
+        PartitionKeys:
+          - Name: reason
+            Type: string
+          - Name: dt
+            Type: string
+        StorageDescriptor:
+          Location: !Sub 's3://${DataBucket}/quarantine/'
+          InputFormat: org.apache.hadoop.mapred.TextInputFormat
+          OutputFormat: org.apache.hadoop.hive.ql.io.HiveIgnoreKeyTextOutputFormat
+          SerdeInfo:
+            SerializationLibrary: org.openx.data.jsonserde.JsonSerDe
+          Columns:
+            - Name: detail
+              Type: string
+            - Name: recoverable
+              Type: boolean
+            - Name: ingest_ts
+              Type: string
+            - Name: raw_record
+              Type: string
+
+  SilverObservationsTable:
+    Type: AWS::Glue::Table
+    Properties:
+      CatalogId: !Ref AWS::AccountId
+      DatabaseName: !Ref HexAirGlueDatabase
+      TableInput:
+        Name: silver_observations
+        TableType: EXTERNAL_TABLE
+        Parameters:
+          classification: parquet
+          projection.enabled: 'true'
+          projection.dt.type: date
+          projection.dt.range: '2025-01-01,NOW'
+          projection.dt.format: yyyy-MM-dd
+          projection.data_source_type.type: enum
+          projection.data_source_type.values: LIVE,MODEL_ESTIMATE,FAULT_INJECTION
+          storage.location.template: !Sub 's3://${DataBucket}/silver/observations/dt=${!dt}/data_source_type=${!data_source_type}/'
+        PartitionKeys:
+          - Name: dt
+            Type: string
+          - Name: data_source_type
+            Type: string
+        StorageDescriptor:
+          Location: !Sub 's3://${DataBucket}/silver/observations/'
+          InputFormat: org.apache.hadoop.hive.ql.io.parquet.MapredParquetInputFormat
+          OutputFormat: org.apache.hadoop.hive.ql.io.parquet.MapredParquetOutputFormat
+          SerdeInfo:
+            SerializationLibrary: org.apache.hadoop.hive.ql.io.parquet.serde.ParquetHiveSerDe
+          Columns:
+            - Name: event_id
+              Type: string
+            - Name: source
+              Type: string
+            - Name: station_or_grid_id
+              Type: string
+            - Name: station_name
+              Type: string
+            - Name: lat
+              Type: double
+            - Name: lon
+              Type: double
+            - Name: returned_lat
+              Type: double
+            - Name: returned_lon
+              Type: double
+            - Name: parameter
+              Type: string
+            - Name: value
+              Type: double
+            - Name: unit
+              Type: string
+            - Name: event_ts
+              Type: string
+            - Name: ingest_ts
+              Type: string
+            - Name: lag_minutes
+              Type: double
+            - Name: is_late_arrival
+              Type: boolean
+            - Name: unit_coerced
+              Type: boolean
+            - Name: h3_res8
+              Type: string
+            - Name: h3_res7
+              Type: string
+            - Name: h3_res4_parent
+              Type: string
+            - Name: res4_role
+              Type: string
+            - Name: cams_grid_bounds
+              Type: string
+            - Name: source_resolution_km
+              Type: bigint
+            - Name: attribution
+              Type: string
+
+  GoldAssessmentsTable:
+    Type: AWS::Glue::Table
+    Properties:
+      CatalogId: !Ref AWS::AccountId
+      DatabaseName: !Ref HexAirGlueDatabase
+      TableInput:
+        Name: gold_assessments
+        TableType: EXTERNAL_TABLE
+        Parameters:
+          classification: parquet
+          projection.enabled: 'true'
+          projection.dt.type: date
+          projection.dt.range: '2025-01-01,NOW'
+          projection.dt.format: yyyy-MM-dd
+          projection.persona.type: enum
+          projection.persona.values: elder,cricket
+          storage.location.template: !Sub 's3://${DataBucket}/gold/assessments/dt=${!dt}/persona=${!persona}/'
+        PartitionKeys:
+          - Name: dt
+            Type: string
+          - Name: persona
+            Type: string
+        StorageDescriptor:
+          Location: !Sub 's3://${DataBucket}/gold/assessments/'
+          InputFormat: org.apache.hadoop.hive.ql.io.parquet.MapredParquetInputFormat
+          OutputFormat: org.apache.hadoop.hive.ql.io.parquet.MapredParquetOutputFormat
+          SerdeInfo:
+            SerializationLibrary: org.apache.hadoop.hive.ql.io.parquet.serde.ParquetHiveSerDe
+          Columns:
+            - Name: ground_id
+              Type: string
+            - Name: ground_name
+              Type: string
+            - Name: h3_res8
+              Type: string
+            - Name: h3_res7
+              Type: string
+            - Name: h3_res4_parent
+              Type: string
+            - Name: exposure_band
+              Type: string
+            - Name: confidence_tier
+              Type: string
+            - Name: metric_basis
+              Type: string
+            - Name: data_source_type
+              Type: string
+            - Name: source_resolution_km
+              Type: bigint
+            - Name: aqi
+              Type: bigint
+            - Name: pm25
+              Type: double
+            - Name: who_pm25_ratio
+              Type: double
+            - Name: verdict
+              Type: string
+
+  GoldDqScorecardTable:
+    Type: AWS::Glue::Table
+    Properties:
+      CatalogId: !Ref AWS::AccountId
+      DatabaseName: !Ref HexAirGlueDatabase
+      TableInput:
+        Name: gold_dq_scorecard
+        TableType: EXTERNAL_TABLE
+        Parameters:
+          classification: parquet
+          projection.enabled: 'true'
+          projection.dt.type: date
+          projection.dt.range: '2025-01-01,NOW'
+          projection.dt.format: yyyy-MM-dd
+          storage.location.template: !Sub 's3://${DataBucket}/gold/dq_scorecard/dt=${!dt}/'
+        PartitionKeys:
+          - Name: dt
+            Type: string
+        StorageDescriptor:
+          Location: !Sub 's3://${DataBucket}/gold/dq_scorecard/'
+          InputFormat: org.apache.hadoop.hive.ql.io.parquet.MapredParquetInputFormat
+          OutputFormat: org.apache.hadoop.hive.ql.io.parquet.MapredParquetOutputFormat
+          SerdeInfo:
+            SerializationLibrary: org.apache.hadoop.hive.ql.io.parquet.serde.ParquetHiveSerDe
+          Columns:
+            - Name: run_id
+              Type: string
+            - Name: updated_at
+              Type: string
+            - Name: bronze_count
+              Type: bigint
+            - Name: quarantine_count
+              Type: bigint
+            - Name: recovered_count
+              Type: bigint
+            - Name: dlq_count
+              Type: bigint
+            - Name: silver_count
+              Type: bigint
+            - Name: gold_count
+              Type: bigint
+            - Name: insufficient_for_naqi_count
+              Type: bigint
+            - Name: enable_unit_coercion
+              Type: boolean
+
+  HexAirAthenaWorkgroup:
+    Type: AWS::Athena::WorkGroup
+    Properties:
+      Name: !Sub '${AWS::StackName}-workgroup'
+      State: ENABLED
+      WorkGroupConfiguration:
+        EnforceWorkGroupConfiguration: true
+        ResultConfiguration:
+          OutputLocation: !Sub 's3://${DataBucket}/athena-results/'
+
+  SharedDomainLayer:
+    Type: AWS::Serverless::LayerVersion
+    Properties:
+      LayerName: !Sub '${AWS::StackName}-shared-domain'
+      Description: HexAir pure-Python domain library + data/grounds.json + h3==4.5.1 (Linux x86_64)
+      ContentUri: ../layers/shared_deps
+      CompatibleRuntimes:
+        - python3.12
+      CompatibleArchitectures:
+        - x86_64
+      RetentionPolicy: Delete
+    Metadata:
+      BuildMethod: makefile
+
+  FetcherFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: ../services/fetcher/
+      Handler: handler.lambda_handler
+      Timeout: 60
+      Layers:
+        - !Ref SharedDomainLayer
+      Environment:
+        Variables:
+          INGEST_QUEUE_URL: !Ref IngestQueue
+          OPENAQ_API_KEY: !Ref OpenAqApiKey
+          OPENAQ_API_KEY_BACKUP: !Ref OpenAqApiKeyBackup
+      Policies:
+        - SQSSendMessagePolicy:
+            QueueName: !GetAtt IngestQueue.QueueName
+        - Statement:
+            - Effect: Allow
+              Action:
+                - dynamodb:PutItem
+                - dynamodb:UpdateItem
+              Resource: !GetAtt RunsTable.Arn
+      Events:
+        HourlySchedule:
+          Type: Schedule
+          Properties:
+            Schedule: rate(1 hour)
+            Enabled: !If [IsScheduleEnabled, true, false]
+            Input: '{"trigger": "schedule", "inject_faults": false}'
+
+  IngesterFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: ../services/ingester/
+      Handler: handler.lambda_handler
+      Timeout: 60
+      Layers:
+        - !Ref SharedDomainLayer
+      Policies:
+        - Statement:
+            - Effect: Allow
+              Action:
+                - s3:PutObject
+              Resource:
+                - !Sub '${DataBucket.Arn}/bronze/*'
+                - !Sub '${DataBucket.Arn}/quarantine/*'
+            - Effect: Allow
+              Action:
+                - dynamodb:UpdateItem
+              Resource: !GetAtt RunsTable.Arn
+      Events:
+        IngestSqsTrigger:
+          Type: SQS
+          Properties:
+            Queue: !GetAtt IngestQueue.Arn
+            BatchSize: 10
+            FunctionResponseTypes:
+              - ReportBatchItemFailures
+
+  CleanerFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: ../services/cleaner/
+      Handler: handler.lambda_handler
+      MemorySize: 512
+      Timeout: 120
+      Layers:
+        - !Ref SharedDomainLayer
+        - !Ref PandasLayerArn
+      Policies:
+        - Statement:
+            - Effect: Allow
+              Action:
+                - s3:ListBucket
+              Resource: !GetAtt DataBucket.Arn
+            - Effect: Allow
+              Action:
+                - s3:GetObject
+              Resource:
+                - !Sub '${DataBucket.Arn}/bronze/*'
+                - !Sub '${DataBucket.Arn}/quarantine/*'
+            - Effect: Allow
+              Action:
+                - s3:GetObject
+                - s3:PutObject
+                - s3:DeleteObject
+              Resource:
+                - !Sub '${DataBucket.Arn}/silver/*'
+            - Effect: Allow
+              Action:
+                - dynamodb:UpdateItem
+              Resource: !GetAtt RunsTable.Arn
+
+  ScorerFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: ../services/scorer/
+      Handler: handler.lambda_handler
+      MemorySize: 512
+      Timeout: 120
+      Layers:
+        - !Ref SharedDomainLayer
+        - !Ref PandasLayerArn
+      Environment:
+        Variables:
+          DLQ_URL: !Ref IngestDLQ
+      Policies:
+        - Statement:
+            - Effect: Allow
+              Action:
+                - s3:ListBucket
+              Resource: !GetAtt DataBucket.Arn
+            - Effect: Allow
+              Action:
+                - s3:GetObject
+              Resource:
+                - !Sub '${DataBucket.Arn}/silver/*'
+            - Effect: Allow
+              Action:
+                - s3:GetObject
+                - s3:PutObject
+                - s3:DeleteObject
+              Resource:
+                - !Sub '${DataBucket.Arn}/gold/*'
+            - Effect: Allow
+              Action:
+                - sqs:GetQueueAttributes
+              Resource: !GetAtt IngestDLQ.Arn
+            - Effect: Allow
+              Action:
+                - dynamodb:UpdateItem
+              Resource: !GetAtt RunsTable.Arn
+
+  PublisherFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: ../services/publisher/
+      Handler: handler.lambda_handler
+      Timeout: 60
+      Policies:
+        - Statement:
+            - Effect: Allow
+              Action:
+                - s3:GetObject
+              Resource:
+                - !Sub '${DataBucket.Arn}/gold/snapshot/*'
+            - Effect: Allow
+              Action:
+                - dynamodb:BatchWriteItem
+                - dynamodb:PutItem
+                - dynamodb:UpdateItem
+              Resource:
+                - !GetAtt SnapshotTable.Arn
+                - !GetAtt RunsTable.Arn
+
+  HexAirStateMachine:
+    Type: AWS::Serverless::StateMachine
+    Properties:
+      Name: !Sub '${AWS::StackName}-etl-dag'
+      Type: STANDARD
+      DefinitionUri: statemachine.asl.json
+      DefinitionSubstitutions:
+        CleanerFunctionArn: !GetAtt CleanerFunction.Arn
+        ScorerFunctionArn: !GetAtt ScorerFunction.Arn
+        PublisherFunctionArn: !GetAtt PublisherFunction.Arn
+        RunsTableName: !Ref RunsTable
+      Policies:
+        - LambdaInvokePolicy:
+            FunctionName: !Ref CleanerFunction
+        - LambdaInvokePolicy:
+            FunctionName: !Ref ScorerFunction
+        - LambdaInvokePolicy:
+            FunctionName: !Ref PublisherFunction
+        - Statement:
+            - Effect: Allow
+              Action:
+                - dynamodb:UpdateItem
+              Resource: !GetAtt RunsTable.Arn
+
+  HexAirHttpApi:
+    Type: AWS::Serverless::HttpApi
+    Properties:
+      CorsConfiguration:
+        AllowOrigins:
+          - !Ref AllowedOrigin
+        AllowMethods:
+          - GET
+          - POST
+          - OPTIONS
+        AllowHeaders:
+          - Content-Type
+          - Authorization
+
+  ApiFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: ../services/api/
+      Handler: handler.lambda_handler
+      Timeout: 30
+      Layers:
+        - !Ref SharedDomainLayer
+      Environment:
+        Variables:
+          ALLOWED_ORIGIN: !Ref AllowedOrigin
+          FETCHER_FUNCTION_NAME: !Ref FetcherFunction
+          STATE_MACHINE_ARN: !Ref HexAirStateMachine
+          GLUE_DATABASE: !Ref HexAirGlueDatabase
+          ATHENA_WORKGROUP: !Ref HexAirAthenaWorkgroup
+          DLQ_URL: !Ref IngestDLQ
+      Policies:
+        - Statement:
+            - Effect: Allow
+              Action:
+                - dynamodb:GetItem
+                - dynamodb:Scan
+                - dynamodb:PutItem
+                - dynamodb:ConditionCheckItem
+              Resource:
+                - !GetAtt SnapshotTable.Arn
+                - !GetAtt RunsTable.Arn
+            - Effect: Allow
+              Action:
+                - lambda:InvokeFunction
+              Resource: !GetAtt FetcherFunction.Arn
+            - Effect: Allow
+              Action:
+                - states:StartExecution
+              Resource: !Ref HexAirStateMachine
+            - Effect: Allow
+              Action:
+                - sqs:GetQueueAttributes
+              Resource: !GetAtt IngestDLQ.Arn
+            - Effect: Allow
+              Action:
+                - athena:StartQueryExecution
+                - athena:GetQueryExecution
+                - athena:GetQueryResults
+              Resource: !Sub 'arn:aws:athena:${AWS::Region}:${AWS::AccountId}:workgroup/${HexAirAthenaWorkgroup}'
+            - Effect: Allow
+              Action:
+                - glue:GetDatabase
+                - glue:GetTable
+                - glue:GetPartitions
+              Resource:
+                - !Sub 'arn:aws:glue:${AWS::Region}:${AWS::AccountId}:catalog'
+                - !Sub 'arn:aws:glue:${AWS::Region}:${AWS::AccountId}:database/${HexAirGlueDatabase}'
+                - !Sub 'arn:aws:glue:${AWS::Region}:${AWS::AccountId}:table/${HexAirGlueDatabase}/*'
+            - Effect: Allow
+              Action:
+                - s3:GetBucketLocation
+                - s3:ListBucket
+              Resource: !GetAtt DataBucket.Arn
+            - Effect: Allow
+              Action:
+                - s3:GetObject
+                - s3:PutObject
+              Resource:
+                - !Sub '${DataBucket.Arn}/*'
+      Events:
+        GetGrounds:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref HexAirHttpApi
+            Path: /grounds
+            Method: GET
+        GetRecommend:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref HexAirHttpApi
+            Path: /recommend
+            Method: GET
+        GetGraphGround:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref HexAirHttpApi
+            Path: /graph/ground/{ground_id}
+            Method: GET
+        GetWindows:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref HexAirHttpApi
+            Path: /windows/{ground_id}
+            Method: GET
+        GetPipelineMetrics:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref HexAirHttpApi
+            Path: /pipeline/metrics
+            Method: GET
+        PostPipelineIngest:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref HexAirHttpApi
+            Path: /pipeline/ingest
+            Method: POST
+        PostPipelineReplay:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref HexAirHttpApi
+            Path: /pipeline/replay
+            Method: POST
+        GetPipelineSql:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref HexAirHttpApi
+            Path: /pipeline/sql/{query_id}
+            Method: GET
+
+Outputs:
+  ApiUrl:
+    Description: HTTP API Gateway base URL
+    Value: !Sub 'https://${HexAirHttpApi}.execute-api.${AWS::Region}.amazonaws.com'
+  DataBucketName:
+    Description: S3 Medallion Lakehouse bucket name
+    Value: !Ref DataBucket
+  StateMachineArn:
+    Description: Step Functions ETL state machine ARN
+    Value: !Ref HexAirStateMachine
+  IngestQueueUrl:
+    Description: SQS Ingest Queue URL
+    Value: !Ref IngestQueue
+  DlqUrl:
+    Description: SQS Dead-Letter Queue URL
+    Value: !Ref IngestDLQ

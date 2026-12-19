@@ -1,0 +1,119 @@
+{
+  "Comment": "HexAir Standard ETL DAG: SilverClean -> GoldScore -> PublishSnapshot with DynamoDB failure tracking",
+  "StartAt": "SilverClean",
+  "States": {
+    "SilverClean": {
+      "Type": "Task",
+      "Resource": "${CleanerFunctionArn}",
+      "Retry": [
+        {
+          "ErrorEquals": [
+            "Lambda.ServiceException",
+            "Lambda.AWSLambdaException",
+            "Lambda.SdkClientException",
+            "Lambda.TooManyRequestsException"
+          ],
+          "IntervalSeconds": 2,
+          "MaxAttempts": 2,
+          "BackoffRate": 2.0
+        }
+      ],
+      "Catch": [
+        {
+          "ErrorEquals": ["States.ALL"],
+          "ResultPath": "$.error_info",
+          "Next": "RecordRunFailure"
+        }
+      ],
+      "Next": "GoldScore"
+    },
+    "GoldScore": {
+      "Type": "Task",
+      "Resource": "${ScorerFunctionArn}",
+      "Retry": [
+        {
+          "ErrorEquals": [
+            "Lambda.ServiceException",
+            "Lambda.AWSLambdaException",
+            "Lambda.SdkClientException",
+            "Lambda.TooManyRequestsException"
+          ],
+          "IntervalSeconds": 2,
+          "MaxAttempts": 2,
+          "BackoffRate": 2.0
+        }
+      ],
+      "Catch": [
+        {
+          "ErrorEquals": ["States.ALL"],
+          "ResultPath": "$.error_info",
+          "Next": "RecordRunFailure"
+        }
+      ],
+      "Next": "PublishSnapshot"
+    },
+    "PublishSnapshot": {
+      "Type": "Task",
+      "Resource": "${PublisherFunctionArn}",
+      "Retry": [
+        {
+          "ErrorEquals": [
+            "Lambda.ServiceException",
+            "Lambda.AWSLambdaException",
+            "Lambda.SdkClientException",
+            "Lambda.TooManyRequestsException"
+          ],
+          "IntervalSeconds": 2,
+          "MaxAttempts": 2,
+          "BackoffRate": 2.0
+        }
+      ],
+      "Catch": [
+        {
+          "ErrorEquals": ["States.ALL"],
+          "ResultPath": "$.error_info",
+          "Next": "RecordRunFailure"
+        }
+      ],
+      "End": true
+    },
+    "RecordRunFailure": {
+      "Type": "Task",
+      "Resource": "arn:aws:states:::dynamodb:updateItem",
+      "Parameters": {
+        "TableName": "${RunsTableName}",
+        "Key": {
+          "pk": {
+            "S.$": "States.Format('RUN#{}', $.run_id)"
+          },
+          "sk": {
+            "S": "META"
+          }
+        },
+        "UpdateExpression": "SET #status = :st, #ts = :ts, #err = :err",
+        "ExpressionAttributeNames": {
+          "#status": "status",
+          "#ts": "updated_at",
+          "#err": "error_detail"
+        },
+        "ExpressionAttributeValues": {
+          ":st": {
+            "S": "FAILED"
+          },
+          ":ts": {
+            "S.$": "$$.State.EnteredTime"
+          },
+          ":err": {
+            "S.$": "States.JsonToString($.error_info)"
+          }
+        }
+      },
+      "Next": "FailExecution"
+    },
+    "FailExecution": {
+      "Type": "Fail",
+      "Error": "HexAirPipelineFailed",
+      "Cause": "An ETL step failed; failure details recorded in RunsTable."
+    }
+  }
+}
