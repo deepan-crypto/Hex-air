@@ -1,7 +1,11 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
+import { AnimatePresence, motion } from 'motion/react';
 import AreaSearchInput from '../components/AreaSearchInput';
 import HexMapCanvas, { type BasemapMode } from '../components/HexMapCanvas';
+import WhyH3Section from '../components/landing/WhyH3Section';
+import ArchitectureSection from '../components/landing/ArchitectureSection';
+import CoreFeaturesSection from '../components/landing/CoreFeaturesSection';
 import { fetchGraph, fetchGrounds, fetchRecommend } from '../api/client';
 import { CPCB_BAND_STYLE } from '../data/fallbackData';
 import type { ConfidenceEdge, GroundAssessment, Persona, RankedCandidate } from '../types/hexair';
@@ -13,15 +17,6 @@ interface LandingPageProps {
   onSelectGround: (groundId: string) => void;
   onOfflineChange: (offline: boolean) => void;
 }
-
-const ARCH_CELLS = [
-  { name: 'fetcher', desc: 'Polls OpenAQ + Open-Meteo' },
-  { name: 'ingester', desc: 'Validates & quarantines' },
-  { name: 'cleaner', desc: 'Dedups to Silver Parquet' },
-  { name: 'scorer', desc: 'H3 blend + Pareto rank' },
-  { name: 'publisher', desc: 'Syncs Gold & DynamoDB' },
-  { name: 'api', desc: 'Serves Advisor + Athena' },
-];
 
 function AnimatedCount({ target, suffix = '' }: { target: number; suffix?: string }) {
   const [val, setVal] = useState(0);
@@ -193,47 +188,56 @@ export default function LandingPage({
 
       <main id="top" className="flex-1 flex flex-col">
         {/* 2. HERO SECTION (Fits interactive 3D map preview above fold at 1440x900) */}
-        <section aria-label="Hero and interactive map preview" className="border-b border-outline animate-fade-in-up">
-          {/* Top Split Header */}
+        <section aria-label="Hero and interactive map preview" className="border-b border-outline">
           <div className="px-xl py-lg bg-hero-gradient border-b border-outline grid grid-cols-1 lg:grid-cols-12 gap-lg items-end">
             <div className="lg:col-span-8 flex flex-col gap-sm">
-              <h1 className="font-display text-display-lg text-on-surface tracking-tight text-balance">
+              <motion.h1
+                initial={{ opacity: 0, y: 12 }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={{ duration: 0.35 }}
+                className="font-display text-display-lg text-on-surface tracking-tight text-balance"
+              >
                 Winter ground exposure, mapped with honest uncertainty.
-              </h1>
-              <p className="font-body text-title-sm text-ink-muted max-w-prose text-pretty">
+              </motion.h1>
+              <motion.p
+                initial={{ opacity: 0, y: 10 }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={{ duration: 0.35, delay: 0.08 }}
+                className="font-body text-title-sm text-ink-muted max-w-prose text-pretty"
+              >
                 6 AWS Lambda microservices turning OpenAQ v3 &amp; CAMS ~45 km feeds into explainable outdoor guidance for older adults and cricket teams.
-              </p>
+              </motion.p>
             </div>
 
             <div className="lg:col-span-4 flex flex-col gap-sm lg:items-end">
-              <div role="group" aria-label="Preview persona" className="inline-flex border border-outline rounded-sm overflow-hidden bg-surface">
-                <button
-                  id="hero-elder"
-                  type="button"
-                  aria-pressed={isElder}
-                  onClick={() => onPersonaChange('elder')}
-                  className={
-                    isElder
-                      ? 'px-md py-xs bg-primary text-on-primary font-label text-label-xs transition-colors duration-150 cursor-pointer'
-                      : 'px-md py-xs bg-surface text-on-surface font-label text-label-xs hover:bg-surface-subtle transition-colors duration-150 cursor-pointer'
-                  }
-                >
-                  Elder Walk
-                </button>
-                <button
-                  id="hero-cricket"
-                  type="button"
-                  aria-pressed={!isElder}
-                  onClick={() => onPersonaChange('cricket')}
-                  className={
-                    !isElder
-                      ? 'px-md py-xs bg-primary text-on-primary border-l border-outline font-label text-label-xs transition-colors duration-150 cursor-pointer'
-                      : 'px-md py-xs bg-surface text-on-surface border-l border-outline font-label text-label-xs hover:bg-surface-subtle transition-colors duration-150 cursor-pointer'
-                  }
-                >
-                  Cricket Team
-                </button>
+              {/* Sliding layoutId Persona Switcher */}
+              <div role="group" aria-label="Preview persona" className="relative inline-flex border border-outline rounded-sm overflow-hidden bg-surface p-0.5">
+                {(['elder', 'cricket'] as Persona[]).map((p) => {
+                  const selected = persona === p;
+                  return (
+                    <button
+                      key={p}
+                      id={`hero-${p}`}
+                      type="button"
+                      aria-pressed={selected}
+                      onClick={() => onPersonaChange(p)}
+                      className={`relative z-10 px-md py-xs font-label text-label-xs transition-colors duration-150 cursor-pointer ${
+                        selected ? 'text-on-primary' : 'text-on-surface hover:text-ink-muted'
+                      }`}
+                    >
+                      {selected && (
+                        <motion.span
+                          layoutId="hero-persona-pill"
+                          transition={{ type: 'spring', stiffness: 420, damping: 34 }}
+                          className="absolute inset-0 bg-primary rounded-sm -z-10"
+                        />
+                      )}
+                      {p === 'elder' ? 'Elder Walk' : 'Cricket Team'}
+                    </button>
+                  );
+                })}
               </div>
+
               <div className="flex flex-wrap items-center gap-sm">
                 <Link
                   to="/advisor"
@@ -258,6 +262,8 @@ export default function LandingPage({
                 grounds={grounds}
                 selectedGroundId={selectedGroundId}
                 onSelectGround={onSelectGround}
+                persona={persona}
+                animateIntro
                 basemapMode={basemapMode}
                 showRes8
                 showRes7={showRes7}
@@ -266,7 +272,7 @@ export default function LandingPage({
                 showEdges
                 edges={edges}
                 nextGround={nextGround}
-                pitch={46}
+                pitch={42}
                 zoom={11.1}
               />
 
@@ -324,10 +330,10 @@ export default function LandingPage({
                 </label>
               </div>
 
-              {/* Right-Edge Sharp White Floating Preview Panel with Area Search */}
+              {/* Right-Edge Sharp White Floating Preview Panel with AnimatePresence Persona Morph */}
               <aside
                 aria-label="Clicked hex telemetry preview"
-                className="absolute top-lg right-lg z-10 w-[356px] max-w-[calc(100%-32px)] bg-surface/98 backdrop-blur-xs border border-outline rounded-none p-lg flex flex-col gap-md shadow-md transition-all duration-200"
+                className="absolute top-lg right-lg z-10 w-[356px] max-w-[calc(100%-32px)] bg-surface/98 backdrop-blur-xs border border-outline rounded-none p-lg flex flex-col gap-md shadow-md"
               >
                 <AreaSearchInput
                   grounds={grounds}
@@ -336,45 +342,54 @@ export default function LandingPage({
                 />
 
                 {active && (
-                  <>
-                    <div className="flex flex-col gap-xs pb-sm border-b border-outline">
-                      <div className="flex items-baseline justify-between gap-sm">
-                        <h2 className="font-title text-title-sm text-on-surface">
-                          {active.name} · Res 8
-                        </h2>
-                        <span className="font-mono text-mono-sm text-ink-muted">{active.provenance}</span>
-                      </div>
-                      <span className="font-mono text-mono-sm tabular-nums text-ink-muted">{active.h3_res8}</span>
-                    </div>
-
-                    <div className="grid grid-cols-2 gap-sm">
-                      <div className={`border border-outline border-l-4 ${bandMeta.borderLeftClass} bg-canvas px-sm py-xs flex flex-col gap-xs`}>
-                        <span className="font-mono text-mono-sm text-ink-muted">EXPOSURE</span>
-                        <span className={`font-label text-label-xs ${bandMeta.textClass}`}>{bandMeta.label}</span>
-                      </div>
-                      <div className="border border-outline bg-canvas px-sm py-xs flex flex-col gap-xs">
-                        <span className="font-mono text-mono-sm text-ink-muted">CONFIDENCE</span>
-                        <span className="font-label text-label-xs text-on-surface">{active.confidence_tier}</span>
-                      </div>
-                    </div>
-
-                    <div className="flex flex-col gap-xs pt-xs border-t border-outline font-mono text-mono-sm tabular-nums">
-                      <span className="text-on-surface">
-                        {isElder ? 'Elder' : 'Cricket (2h peak)'}: <strong>{active.verdict}</strong>
-                      </span>
-                      <span className="text-ink-muted">
-                        PM2.5 {active.pm25 != null ? `${Math.round(active.pm25)} µg/m³` : 'N/A'} ·{' '}
-                        {active.who_pm25_ratio != null ? `${active.who_pm25_ratio}× WHO` : 'WHO N/A'}
-                      </span>
-                    </div>
-
-                    <Link
-                      to="/advisor"
-                      className="w-full inline-flex items-center justify-center px-md py-xs bg-primary text-on-primary rounded-sm font-label text-label-xs hover:opacity-90 transition-opacity duration-150"
+                  <AnimatePresence mode="wait">
+                    <motion.div
+                      key={`${active.ground_id}-${persona}`}
+                      initial={{ opacity: 0, y: 6 }}
+                      animate={{ opacity: 1, y: 0 }}
+                      exit={{ opacity: 0, y: -6 }}
+                      transition={{ duration: 0.16 }}
+                      className="flex flex-col gap-md"
                     >
-                      Inspect Full Advisor →
-                    </Link>
-                  </>
+                      <div className="flex flex-col gap-xs pb-sm border-b border-outline">
+                        <div className="flex items-baseline justify-between gap-sm">
+                          <h2 className="font-title text-title-sm text-on-surface">
+                            {active.name} · Res 8
+                          </h2>
+                          <span className="font-mono text-mono-sm text-ink-muted">{active.provenance}</span>
+                        </div>
+                        <span className="font-mono text-mono-sm tabular-nums text-ink-muted">{active.h3_res8}</span>
+                      </div>
+
+                      <div className="grid grid-cols-2 gap-sm">
+                        <div className={`border border-outline border-l-4 ${bandMeta.borderLeftClass} bg-canvas px-sm py-xs flex flex-col gap-xs`}>
+                          <span className="font-mono text-mono-sm text-ink-muted">EXPOSURE</span>
+                          <span className={`font-label text-label-xs ${bandMeta.textClass}`}>{bandMeta.label}</span>
+                        </div>
+                        <div className="border border-outline bg-canvas px-sm py-xs flex flex-col gap-xs">
+                          <span className="font-mono text-mono-sm text-ink-muted">CONFIDENCE</span>
+                          <span className="font-label text-label-xs text-on-surface">{active.confidence_tier}</span>
+                        </div>
+                      </div>
+
+                      <div className="flex flex-col gap-xs pt-xs border-t border-outline font-mono text-mono-sm tabular-nums">
+                        <span className="text-on-surface">
+                          {isElder ? 'Elder' : 'Cricket (2h peak)'}: <strong>{active.verdict}</strong>
+                        </span>
+                        <span className="text-ink-muted">
+                          PM2.5 {active.pm25 != null ? `${Math.round(active.pm25)} µg/m³` : 'N/A'} ·{' '}
+                          {active.who_pm25_ratio != null ? `${active.who_pm25_ratio}× WHO` : 'WHO N/A'}
+                        </span>
+                      </div>
+
+                      <Link
+                        to="/advisor"
+                        className="w-full inline-flex items-center justify-center px-md py-xs bg-primary text-on-primary rounded-sm font-label text-label-xs hover:opacity-90 transition-opacity duration-150"
+                      >
+                        Inspect Full Advisor →
+                      </Link>
+                    </motion.div>
+                  </AnimatePresence>
                 )}
               </aside>
 
@@ -389,256 +404,13 @@ export default function LandingPage({
         </section>
 
         {/* 3. SECTION "01 · WHY UBER H3?" */}
-        <section id="why-h3" aria-label="Why Uber H3" className="px-xl py-2xl bg-surface border-b border-outline flex flex-col gap-xl">
-          <div className="flex flex-wrap items-baseline justify-between border-b border-outline pb-md gap-sm">
-            <h2 className="font-headline text-headline-md text-on-surface">
-              01 · Why Uber H3?
-            </h2>
-            <span className="font-mono text-mono-sm text-ink-muted">SPATIAL INDEXING &amp; SCALE HONESTY</span>
-          </div>
-
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-xl items-stretch">
-            {/* Left: 3 Geometric SVG Comparison Cards */}
-            <div className="lg:col-span-6 grid grid-cols-1 sm:grid-cols-3 gap-md">
-              <div className="bg-surface border border-outline p-md flex flex-col justify-between gap-md feature-card-hover">
-                <svg viewBox="0 0 120 90" className="w-full h-24" aria-hidden="true">
-                  <polygon points="60,12 95,74 25,74" fill="none" stroke="#5B636C" strokeWidth="1.25" />
-                  <polygon points="60,12 25,74 5,32" fill="none" stroke="#CBD5E1" strokeWidth="1" />
-                  <polygon points="60,12 95,74 115,32" fill="none" stroke="#CBD5E1" strokeWidth="1" />
-                  <circle cx="60" cy="52" r="3" fill="#0F172A" />
-                </svg>
-                <div className="flex flex-col gap-xs">
-                  <span className="font-title text-title-sm text-on-surface">Triangle Grid</span>
-                  <span className="font-mono text-mono-sm text-ink-muted">12 neighbors · 3 distances</span>
-                </div>
-              </div>
-
-              <div className="bg-surface border border-outline p-md flex flex-col justify-between gap-md feature-card-hover">
-                <svg viewBox="0 0 120 90" className="w-full h-24" aria-hidden="true">
-                  <rect x="40" y="25" width="40" height="40" fill="none" stroke="#5B636C" strokeWidth="1.25" />
-                  <rect x="0" y="25" width="40" height="40" fill="none" stroke="#CBD5E1" strokeWidth="1" />
-                  <rect x="80" y="25" width="40" height="40" fill="none" stroke="#CBD5E1" strokeWidth="1" />
-                  <circle cx="60" cy="45" r="3" fill="#0F172A" />
-                </svg>
-                <div className="flex flex-col gap-xs">
-                  <span className="font-title text-title-sm text-on-surface">Square Grid</span>
-                  <span className="font-mono text-mono-sm text-ink-muted">8 neighbors · 2 distances</span>
-                </div>
-              </div>
-
-              <div className="bg-hero-gradient border-2 border-primary p-md flex flex-col justify-between gap-md feature-card-hover">
-                <svg viewBox="0 0 120 90" className="w-full h-24" aria-hidden="true">
-                  <polygon
-                    points="60,20 82,32 82,58 60,70 38,58 38,32"
-                    fill="rgba(56, 189, 248, 0.14)"
-                    stroke="#0F172A"
-                    strokeWidth="1.75"
-                    className="animate-hex-breath"
-                  />
-                  <polygon points="38,32 38,58 16,70 -6,58 -6,32 16,20" fill="none" stroke="#94A3B8" strokeWidth="1" />
-                  <polygon points="104,20 126,32 126,58 104,70 82,58 82,32" fill="none" stroke="#94A3B8" strokeWidth="1" />
-                  <circle cx="60" cy="45" r="3.5" fill="#0F172A" />
-                </svg>
-                <div className="flex flex-col gap-xs">
-                  <span className="font-title text-title-sm text-on-surface">Hexagon Grid</span>
-                  <span className="font-mono text-mono-sm text-on-surface">6 equidistant neighbors · smooth rings</span>
-                </div>
-              </div>
-            </div>
-
-            {/* Right: Clean Horizontal Scale Ladder */}
-            <div className="lg:col-span-6 border border-outline bg-canvas p-lg flex flex-col justify-between gap-sm">
-              <span className="font-label text-label-xs uppercase text-ink-muted">SCALE LADDER (AREA &amp; FOOTPRINT)</span>
-
-              <div className="flex flex-col divide-y divide-outline bg-surface border border-outline">
-                <div className="px-md py-sm flex items-center justify-between gap-md hover:bg-canvas transition-colors">
-                  <span className="font-mono text-mono-sm text-on-surface">H3 Res 8 (~0.74 km²)</span>
-                  <span className="font-mono text-mono-sm text-ink-muted">ground hex view</span>
-                </div>
-                <div className="px-md py-sm flex items-center justify-between gap-md hover:bg-canvas transition-colors">
-                  <span className="font-mono text-mono-sm text-on-surface">H3 Res 7 (~5.16 km²)</span>
-                  <span className="font-mono text-mono-sm text-ink-muted">local grouping</span>
-                </div>
-                <div className="px-md py-sm flex items-center justify-between gap-md hover:bg-canvas transition-colors">
-                  <span className="font-mono text-mono-sm text-on-surface">H3 Res 4 (~1,770 km²)</span>
-                  <span className="font-mono text-mono-sm text-ink-muted">scale illustration only</span>
-                </div>
-                <div className="px-md py-sm flex items-center justify-between gap-md bg-surface-subtle">
-                  <span className="font-mono text-mono-sm text-on-surface">CAMS Grid (~44.5 × 39.1 km rect at 28.6°N)</span>
-                  <span className="font-mono text-mono-sm text-cpcb-very-poor">NOT aligned with H3 Res 4</span>
-                </div>
-              </div>
-            </div>
-          </div>
-        </section>
+        <WhyH3Section />
 
         {/* 4. SECTION "02 · SERVERLESS AWS ARCHITECTURE" */}
-        <section id="architecture" aria-label="Serverless AWS Architecture" className="px-xl py-2xl bg-pipeline-gradient border-b border-outline flex flex-col gap-lg">
-          <div className="flex flex-wrap items-baseline justify-between gap-md">
-            <h2 className="font-headline text-headline-md text-on-surface">
-              02 · Serverless AWS Architecture
-            </h2>
-            <span className="font-mono text-mono-sm text-ink-muted">
-              6 ISOLATED LAMBDA MICROSERVICES · NO SPARK · NO DATABRICKS · NO LLMS
-            </span>
-          </div>
-
-          {/* Animated Step-Flow SVG Diagram */}
-          <div className="bg-surface border border-outline p-lg overflow-x-auto">
-            <svg viewBox="0 0 1340 190" className="w-full min-w-[1000px] h-auto block" role="img" aria-label="AWS Lambda Medallion pipeline diagram with S3 quarantine replay loop">
-              <defs>
-                <marker id="arr-dark" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5" markerHeight="5" orient="auto">
-                  <path d="M 0 1.5 L 8 5 L 0 8.5 z" fill="#0F172A" />
-                </marker>
-                <marker id="arr-crimson" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5" markerHeight="5" orient="auto">
-                  <path d="M 0 1.5 L 8 5 L 0 8.5 z" fill="#8E2F3B" />
-                </marker>
-              </defs>
-
-              <rect x="8" y="28" width="115" height="44" fill="#EBF1F6" stroke="#0F172A" strokeWidth="1" />
-              <text x="65" y="54" textAnchor="middle" fill="#0F172A" fontFamily="IBM Plex Mono, monospace" fontSize="11">EventBridge (1h)</text>
-
-              <line x1="123" y1="50" x2="148" y2="50" stroke="#0F172A" strokeWidth="1.5" className="animate-dash-flow" markerEnd="url(#arr-dark)" />
-
-              <rect x="152" y="28" width="98" height="44" fill="#FFFFFF" stroke="#0F172A" strokeWidth="1.5" />
-              <text x="201" y="54" textAnchor="middle" fill="#0F172A" fontFamily="IBM Plex Mono, monospace" fontSize="11">1. Fetcher</text>
-
-              <line x1="250" y1="50" x2="275" y2="50" stroke="#0F172A" strokeWidth="1.5" className="animate-dash-flow" markerEnd="url(#arr-dark)" />
-
-              <rect x="279" y="28" width="90" height="44" fill="#EBF1F6" stroke="#0F172A" strokeWidth="1" />
-              <text x="324" y="54" textAnchor="middle" fill="#0F172A" fontFamily="IBM Plex Mono, monospace" fontSize="11">SQS + DLQ</text>
-
-              <line x1="369" y1="50" x2="394" y2="50" stroke="#0F172A" strokeWidth="1.5" className="animate-dash-flow" markerEnd="url(#arr-dark)" />
-
-              <rect x="398" y="28" width="104" height="44" fill="#FFFFFF" stroke="#0F172A" strokeWidth="1.5" />
-              <text x="450" y="54" textAnchor="middle" fill="#0F172A" fontFamily="IBM Plex Mono, monospace" fontSize="11">2. Ingester</text>
-
-              <line x1="502" y1="44" x2="536" y2="44" stroke="#0F172A" strokeWidth="1.5" className="animate-dash-flow" markerEnd="url(#arr-dark)" />
-              <rect x="540" y="22" width="92" height="44" fill="#EBF1F6" stroke="#0F172A" strokeWidth="1" />
-              <text x="586" y="48" textAnchor="middle" fill="#0F172A" fontFamily="IBM Plex Mono, monospace" fontSize="11">S3 bronze/</text>
-
-              <line x1="632" y1="44" x2="656" y2="44" stroke="#0F172A" strokeWidth="1.5" className="animate-dash-flow" markerEnd="url(#arr-dark)" />
-
-              <rect x="660" y="14" width="248" height="60" fill="#FFFFFF" stroke="#0F172A" strokeWidth="1.5" />
-              <text x="784" y="30" textAnchor="middle" fill="#475569" fontFamily="IBM Plex Mono, monospace" fontSize="10">STEP FUNCTIONS</text>
-              <text x="784" y="52" textAnchor="middle" fill="#0F172A" fontFamily="IBM Plex Mono, monospace" fontSize="11">3. Cleaner → 4. Scorer → 5. Pub</text>
-
-              <line x1="908" y1="44" x2="932" y2="44" stroke="#0F172A" strokeWidth="1.5" className="animate-dash-flow" markerEnd="url(#arr-dark)" />
-
-              <rect x="936" y="22" width="124" height="44" fill="#EBF1F6" stroke="#0F172A" strokeWidth="1" />
-              <text x="998" y="48" textAnchor="middle" fill="#0F172A" fontFamily="IBM Plex Mono, monospace" fontSize="11">S3 silver/ &amp; gold/</text>
-
-              <line x1="1060" y1="44" x2="1084" y2="44" stroke="#0F172A" strokeWidth="1.5" className="animate-dash-flow" markerEnd="url(#arr-dark)" />
-
-              <rect x="1088" y="22" width="118" height="44" fill="#EBF1F6" stroke="#0F172A" strokeWidth="1" />
-              <text x="1147" y="48" textAnchor="middle" fill="#0F172A" fontFamily="IBM Plex Mono, monospace" fontSize="11">DynamoDB + Athena</text>
-
-              <line x1="1206" y1="44" x2="1228" y2="44" stroke="#0F172A" strokeWidth="1.5" className="animate-dash-flow" markerEnd="url(#arr-dark)" />
-
-              <rect x="1232" y="22" width="98" height="44" fill="#0F172A" stroke="#0F172A" strokeWidth="1" />
-              <text x="1281" y="48" textAnchor="middle" fill="#FFFFFF" fontFamily="IBM Plex Mono, monospace" fontSize="11">6. API → UI</text>
-
-              {/* Bottom Lane: S3 quarantine + Animated Replay Loop */}
-              <path d="M 450 72 L 450 132 L 536 132" fill="none" stroke="#8E2F3B" strokeWidth="1.5" className="animate-dash-flow" markerEnd="url(#arr-crimson)" />
-              <rect x="540" y="110" width="230" height="44" fill="#FFFFFF" stroke="#8E2F3B" strokeWidth="1.5" />
-              <text x="655" y="136" textAnchor="middle" fill="#8E2F3B" fontFamily="IBM Plex Mono, monospace" fontSize="11">S3 quarantine/reason=&lt;CODE&gt;/</text>
-
-              <path d="M 770 132 L 845 132 L 845 78" fill="none" stroke="#8E2F3B" strokeWidth="1.5" className="animate-dash-flow" markerEnd="url(#arr-crimson)" />
-              <text x="858" y="136" fill="#8E2F3B" fontFamily="IBM Plex Mono, monospace" fontSize="11">Replay + Coercion ("82ug" → 82.0)</text>
-            </svg>
-          </div>
-
-          {/* Compact 6-Cell Hairline Strip */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 border border-outline bg-surface divide-y sm:divide-y-0 sm:divide-x divide-outline font-mono text-mono-sm">
-            {ARCH_CELLS.map((cell) => (
-              <div key={cell.name} className="p-md flex flex-col gap-xs feature-card-hover">
-                <span className="text-on-surface font-semibold">{cell.name}</span>
-                <span className="text-ink-muted">{cell.desc}</span>
-              </div>
-            ))}
-          </div>
-        </section>
+        <ArchitectureSection />
 
         {/* 5. SECTION "03 · CORE FEATURES" */}
-        <section id="features" aria-label="Core Features" className="px-xl py-2xl bg-surface border-b border-outline flex flex-col gap-xl">
-          <div className="flex flex-wrap items-baseline justify-between border-b border-outline pb-md gap-sm">
-            <h2 className="font-headline text-headline-md text-on-surface">
-              03 · Core Features
-            </h2>
-            <span className="font-mono text-mono-sm text-ink-muted">DETERMINISTIC RULES &amp; TRANSPARENT PROVENANCE</span>
-          </div>
-
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 border border-outline bg-surface">
-            <div className="p-xl border-b border-outline md:border-r flex flex-col justify-between gap-md feature-card-hover">
-              <div className="flex flex-col gap-xs">
-                <span className="font-mono text-mono-sm text-ink-muted">01 · DECOUPLED CONFIDENCE VS. EXPOSURE</span>
-                <p className="font-body text-body-md text-on-surface">Reliable reading ≠ clean air.</p>
-              </div>
-              <div className="bg-canvas border border-outline p-md flex items-center justify-between gap-sm font-mono text-mono-sm">
-                <span className="bg-primary text-on-primary px-sm py-xs">HIGH CONF</span>
-                <span className="border-l-4 border-l-cpcb-severe bg-surface border border-outline px-sm py-xs text-on-surface">SEVERE</span>
-              </div>
-            </div>
-
-            <div className="p-xl border-b border-outline lg:border-r flex flex-col justify-between gap-md feature-card-hover">
-              <div className="flex flex-col gap-xs">
-                <span className="font-mono text-mono-sm text-ink-muted">02 · HONEST METRIC BASIS</span>
-                <p className="font-body text-body-md text-on-surface">Enforces CPCB completeness (≥3 pollutants, ≥16h).</p>
-              </div>
-              <div className="bg-canvas border border-outline p-md flex flex-col gap-xs font-mono text-mono-sm text-on-surface">
-                <span>CPCB_NAQI_STATION_BASED</span>
-                <span>CPCB_BREAKPOINT_MODEL_ESTIMATE</span>
-                <span className="text-cpcb-very-poor">HOURLY_PM25_PROXY · INSUFFICIENT_FOR_NAQI</span>
-              </div>
-            </div>
-
-            <div className="p-xl border-b border-outline flex flex-col justify-between gap-md feature-card-hover">
-              <div className="flex flex-col gap-xs">
-                <span className="font-mono text-mono-sm text-ink-muted">03 · ELDER VS. CRICKET RULE ENGINE</span>
-                <p className="font-body text-body-md text-on-surface">Zero arbitrary decimal weights.</p>
-              </div>
-              <div className="bg-canvas border border-outline p-md flex flex-col gap-xs font-mono text-mono-sm">
-                <span className="text-on-surface">Elder: max 3 km · seating · flat path</span>
-                <span className="text-ink-muted">Cricket: max 10 km · 2h [t,t+1] peak · pitch/lights</span>
-                <span className="text-on-surface pt-xs border-t border-outline">WHO_4X_GAP · LOW_VISIBILITY_FOG · RISING_3H_TREND</span>
-              </div>
-            </div>
-
-            <div className="p-xl border-b lg:border-b-0 border-outline md:border-r flex flex-col justify-between gap-md feature-card-hover">
-              <div className="flex flex-col gap-xs">
-                <span className="font-mono text-mono-sm text-ink-muted">04 · QUARANTINE &amp; IDEMPOTENT REPLAY</span>
-                <p className="font-body text-body-md text-on-surface">Malformed units isolate without crashing ingestion.</p>
-              </div>
-              <div className="bg-canvas border border-outline p-md flex flex-col gap-xs font-mono text-mono-sm">
-                <span className="text-on-surface">"82ug" → BAD_UNIT_FORMAT → 82.0</span>
-                <span className="text-ink-muted">us_epa → UNSUPPORTED_AQI_SCALE</span>
-                <span className="text-cpcb-good">0 duplicates on replay</span>
-              </div>
-            </div>
-
-            <div className="p-xl border-b md:border-b-0 border-outline lg:border-r flex flex-col justify-between gap-md feature-card-hover">
-              <div className="flex flex-col gap-xs">
-                <span className="font-mono text-mono-sm text-ink-muted">05 · 3D PARETO RANKING (NO DIJKSTRA)</span>
-                <p className="font-body text-body-md text-on-surface">7-key deterministic tie-break on straight_line_km.</p>
-              </div>
-              <div className="bg-canvas border border-outline p-md flex flex-col gap-xs font-mono text-mono-sm">
-                <span className="text-on-surface">1. Nehru Park · HIGH/MED CONF (kept)</span>
-                <span className="text-ink-muted">2. Sanjay Van · LOW_CONFIDENCE_CANDIDATE</span>
-              </div>
-            </div>
-
-            <div className="p-xl flex flex-col justify-between gap-md feature-card-hover">
-              <div className="flex flex-col gap-xs">
-                <span className="font-mono text-mono-sm text-ink-muted">06 · ALLOW-LISTED ATHENA SQL PROOF</span>
-                <p className="font-body text-body-md text-on-surface">No free-form client SQL; preset Glue/Parquet queries.</p>
-              </div>
-              <div className="bg-canvas border border-outline p-md flex flex-col gap-xs font-mono text-mono-sm">
-                <span className="text-on-surface">quarantine_breakdown · freshness_lag_p95 · zone_exposure_rank</span>
-                <span className="text-ink-muted">QueryExecutionId · bytes_scanned: 42.8 KB</span>
-              </div>
-            </div>
-          </div>
-        </section>
+        <CoreFeaturesSection />
 
         {/* 6. SECTION "04 · ENGINEERING STRIP & CTA" */}
         <section id="proof" aria-label="Engineering proof and calls to action" className="px-xl py-2xl bg-canvas border-b border-outline flex flex-col gap-xl">

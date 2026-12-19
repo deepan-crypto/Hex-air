@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
+import { MotionConfig } from 'motion/react';
 import AppShell from './components/AppShell';
 import LandingPage from './pages/LandingPage';
 import AdvisorPage from './pages/AdvisorPage';
@@ -18,56 +19,58 @@ export default function App() {
   }, []);
 
   return (
-    <BrowserRouter>
-      <Routes>
-        <Route
-          path="/"
-          element={
-            <LandingPage
-              persona={persona}
-              onPersonaChange={setPersona}
-              selectedGroundId={selectedGroundId}
-              onSelectGround={setSelectedGroundId}
-              onOfflineChange={noopOffline}
-            />
-          }
-        />
-        <Route
-          path="/advisor"
-          element={
-            <AppShell persona={persona} onPersonaChange={setPersona}>
-              <AdvisorPage
+    <MotionConfig reducedMotion="user">
+      <BrowserRouter>
+        <Routes>
+          <Route
+            path="/"
+            element={
+              <LandingPage
                 persona={persona}
+                onPersonaChange={setPersona}
                 selectedGroundId={selectedGroundId}
                 onSelectGround={setSelectedGroundId}
                 onOfflineChange={noopOffline}
               />
-            </AppShell>
-          }
-        />
-        <Route
-          path="/map"
-          element={
-            <AppShell persona={persona} onPersonaChange={setPersona}>
-              <MapPage
-                persona={persona}
-                selectedGroundId={selectedGroundId}
-                onSelectGround={setSelectedGroundId}
-                onOfflineChange={noopOffline}
-              />
-            </AppShell>
-          }
-        />
-        <Route
-          path="/pipeline"
-          element={
-            <AppShell persona={persona} onPersonaChange={setPersona}>
-              <PipelinePage onOfflineChange={noopOffline} />
-            </AppShell>
-          }
-        />
-        <Route path="*" element={<Navigate to="/" replace />} />
-      </Routes>
-    </BrowserRouter>
+            }
+          />
+          <Route
+            path="/advisor"
+            element={
+              <AppShell persona={persona} onPersonaChange={setPersona}>
+                <AdvisorPage
+                  persona={persona}
+                  selectedGroundId={selectedGroundId}
+                  onSelectGround={setSelectedGroundId}
+                  onOfflineChange={noopOffline}
+                />
+              </AppShell>
+            }
+          />
+          <Route
+            path="/map"
+            element={
+              <AppShell persona={persona} onPersonaChange={setPersona}>
+                <MapPage
+                  persona={persona}
+                  selectedGroundId={selectedGroundId}
+                  onSelectGround={setSelectedGroundId}
+                  onOfflineChange={noopOffline}
+                />
+              </AppShell>
+            }
+          />
+          <Route
+            path="/pipeline"
+            element={
+              <AppShell persona={persona} onPersonaChange={setPersona}>
+                <PipelinePage onOfflineChange={noopOffline} />
+              </AppShell>
+            }
+          />
+          <Route path="*" element={<Navigate to="/" replace />} />
+        </Routes>
+      </BrowserRouter>
+    </MotionConfig>
   );
 }

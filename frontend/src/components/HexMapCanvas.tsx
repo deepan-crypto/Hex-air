@@ -3,8 +3,8 @@ import maplibregl from 'maplibre-gl';
 import { MapboxOverlay } from '@deck.gl/mapbox';
 import { ArcLayer, LineLayer, PolygonLayer, ScatterplotLayer, TextLayer } from '@deck.gl/layers';
 import { H3HexagonLayer } from '@deck.gl/geo-layers';
-import { cellToBoundary, gridDisk } from 'h3-js';
-import type { ConfidenceEdge, GroundAssessment, RankedCandidate } from '../types/hexair';
+import { gridDisk } from 'h3-js';
+import type { ConfidenceEdge, GroundAssessment, Persona, RankedCandidate } from '../types/hexair';
 import { CPCB_BAND_STYLE } from '../data/fallbackData';
 
 export type BasemapMode = 'cyber_dark' | 'city_street';
@@ -13,6 +13,8 @@ export interface HexMapCanvasProps {
   grounds: GroundAssessment[];
   selectedGroundId: string;
   onSelectGround: (groundId: string) => void;
+  persona?: Persona;
+  animateIntro?: boolean;
   basemapMode?: BasemapMode;
   showRes8?: boolean;
   showRes7?: boolean;
@@ -46,6 +48,8 @@ export default function HexMapCanvas({
   grounds,
   selectedGroundId,
   onSelectGround,
+  persona = 'elder',
+  animateIntro = false,
   basemapMode = 'cyber_dark',
   showRes8 = true,
   showRes7 = true,
@@ -64,6 +68,7 @@ export default function HexMapCanvas({
   const overlayRef = useRef<MapboxOverlay | null>(null);
 
   const [mapReady, setMapReady] = useState(false);
+  const [mountedExtrude, setMountedExtrude] = useState(!animateIntro);
   const [pulsePhase, setPulsePhase] = useState(0);
   const [webglError, setWebglError] = useState<string | null>(null);
   const [hoverInfo, setHoverInfo] = useState<{
@@ -77,7 +82,7 @@ export default function HexMapCanvas({
     [grounds, selectedGroundId],
   );
 
-  // Subtle radar pulse animation for Cyber Hive target rings
+  // Subtle radar pulse animation for target hub
   useEffect(() => {
     const id = window.setInterval(() => {
       setPulsePhase((p) => (p + 1) % 24);
@@ -122,27 +127,24 @@ export default function HexMapCanvas({
   const layers = useMemo(() => {
     const result: unknown[] = [];
 
-    // 1. Optional H3 Res 4 scale illustration outline (never CAMS grid boundary)
+    // 1. Optional H3 Res 4 scale illustration outline (highPrecision: 'auto' on H3HexagonLayer)
     if (showRes4 && selectedGround?.h3_res4_parent) {
-      try {
-        const poly = cellToBoundary(selectedGround.h3_res4_parent, true);
-        result.push(
-          new PolygonLayer({
-            id: 'hex-res4-scale-ref',
-            data: [{ polygon: poly }],
-            getPolygon: (d: { polygon: [number, number][] }) => d.polygon,
-            filled: true,
-            getFillColor: [148, 163, 184, 16],
-            stroked: true,
-            getLineColor: [148, 163, 184, 195],
-            getLineWidth: 2,
-            lineWidthMinPixels: 1.5,
-            pickable: false,
-          }),
-        );
-      } catch {
-        // ignore invalid cell
-      }
+      result.push(
+        new H3HexagonLayer<{ hex: string }>({
+          id: 'hex-res4-scale-ref',
+          data: [{ hex: selectedGround.h3_res4_parent }],
+          highPrecision: 'auto',
+          extruded: false,
+          filled: true,
+          stroked: true,
+          getHexagon: (d) => d.hex,
+          getFillColor: [148, 163, 184, 16],
+          getLineColor: [148, 163, 184, 195],
+          getLineWidth: 2,
+          lineWidthMinPixels: 1.5,
+          pickable: false,
+        }),
+      );
     }
 
     // 2. Rectangular CAMS ~0.4 deg grid footprint (returned_lat +/- 0.2, returned_lon +/- 0.2)
@@ -171,7 +173,7 @@ export default function HexMapCanvas({
       );
     }
 
-    // 3. Translucent Contiguous H3 Res 7 City Mosaic (Stuttgart/Barcelona style over real streets)
+    // 3. Translucent Contiguous H3 Res 7 City Mosaic
     if (showRes7 && res7MosaicData.length > 0) {
       result.push(
         new H3HexagonLayer<{
@@ -194,11 +196,17 @@ export default function HexMapCanvas({
           getLineColor: (d) => [d.rgb[0], d.rgb[1], d.rgb[2], d.isCore ? 175 : 95],
           lineWidthMinPixels: 1,
           pickable: false,
+          transitions: {
+            getFillColor: { duration: 500 },
+          },
+          updateTriggers: {
+            getFillColor: [persona, grounds],
+          },
         }),
       );
     }
 
-    // 4. Concentric Cyber Hive Radar Pulse Rings around selected ground
+    // 4. Concentric Radar Pulse Rings around selected ground
     if (selectedGround) {
       const t = pulsePhase / 24;
       const pulseRadius = 450 + t * 1450;
@@ -232,8 +240,9 @@ export default function HexMapCanvas({
       );
     }
 
-    // 5. H3 Res 8 3D Extruded Target Ground Hexagons
+    // 5. H3 Res 8 3D Extruded Target Ground Hexagons with GPU Transitions (0 -> height on mount + persona morph)
     if (showRes8 && grounds.length > 0) {
+      const personaScale = persona === 'cricket' ? 1.18 : 1.0;
       result.push(
         new H3HexagonLayer<GroundAssessment>({
           id: 'hex-res8-grounds',
@@ -249,7 +258,8 @@ export default function HexMapCanvas({
           elevationScale: 5.5,
           getHexagon: (d) => d.h3_res8,
           getElevation: (d) => {
-            const base = Math.max(40, Math.min(260, d.pm25 ?? 65));
+            if (!mountedExtrude) return 0;
+            const base = Math.max(40, Math.min(260, d.pm25 ?? 65)) * personaScale;
             return d.ground_id === selectedGroundId ? base * 1.35 : base;
           },
           getFillColor: (d) => {
@@ -267,6 +277,10 @@ export default function HexMapCanvas({
               : [255, 255, 255, 225];
           },
           lineWidthMinPixels: 2,
+          transitions: {
+            getElevation: { duration: 900 },
+            getFillColor: { duration: 500 },
+          },
           onHover: (info) => {
             if (info.object) {
               setHoverInfo({ x: info.x, y: info.y, ground: info.object });
@@ -280,9 +294,9 @@ export default function HexMapCanvas({
             }
           },
           updateTriggers: {
-            getElevation: [selectedGroundId, grounds],
-            getFillColor: [grounds],
-            getLineColor: [selectedGroundId, grounds],
+            getElevation: [selectedGroundId, grounds, persona, mountedExtrude],
+            getFillColor: [grounds, persona, mountedExtrude],
+            getLineColor: [selectedGroundId, grounds, persona],
           },
         }),
       );
@@ -379,7 +393,8 @@ export default function HexMapCanvas({
     res7MosaicData,
     selectedGround,
     selectedGroundId,
-    basemapMode,
+    persona,
+    mountedExtrude,
     pulsePhase,
     showRes8,
     showRes7,
@@ -397,14 +412,16 @@ export default function HexMapCanvas({
     let map: maplibregl.Map | null = null;
     let overlay: MapboxOverlay | null = null;
     let observer: ResizeObserver | null = null;
+    let extrudeTimer: number | null = null;
 
     try {
+      const initialPitch = animateIntro ? 0 : pitch;
       map = new maplibregl.Map({
         container: containerRef.current,
         style: STYLE_URLS[basemapMode],
         center: [77.212, 28.598],
         zoom,
-        pitch,
+        pitch: initialPitch,
         bearing: -10,
         attributionControl: false,
       });
@@ -419,6 +436,10 @@ export default function HexMapCanvas({
       map.on('load', () => {
         setMapReady(true);
         map?.resize();
+        if (animateIntro) {
+          map?.easeTo({ pitch, duration: 1100, essential: true });
+          extrudeTimer = window.setTimeout(() => setMountedExtrude(true), 120);
+        }
       });
 
       map.on('error', () => {
@@ -441,6 +462,7 @@ export default function HexMapCanvas({
     }
 
     return () => {
+      if (extrudeTimer !== null) window.clearTimeout(extrudeTimer);
       observer?.disconnect();
       if (overlay) {
         try {
@@ -454,9 +476,8 @@ export default function HexMapCanvas({
       overlayRef.current = null;
       setMapReady(false);
     };
-  }, [pitch, zoom]);
+  }, [pitch, zoom, animateIntro]);
 
-  // Switch basemap live without tearing down MapLibre instance
   useEffect(() => {
     if (mapRef.current) {
       mapRef.current.setStyle(STYLE_URLS[basemapMode]);
