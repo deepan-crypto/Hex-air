@@ -123,7 +123,7 @@ export default function CityLookupBox({
             to="/advisor"
             className="px-sm py-0.5 bg-surface border border-outline rounded-sm font-mono text-mono-sm text-on-surface hover:border-primary transition-colors duration-100"
           >
-            Delhi NCR Grounds
+            Delhi NCR Roads
           </Link>
         )}
       </div>

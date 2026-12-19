@@ -6,6 +6,8 @@ import { H3HexagonLayer } from '@deck.gl/geo-layers';
 import { gridDisk } from 'h3-js';
 import type { ConfidenceEdge, GroundAssessment, Persona, RankedCandidate } from '../types/hexair';
 import { CPCB_BAND_STYLE } from '../data/fallbackData';
+import { getRoadCorridor, shortCorridorLabel } from '../data/roadCorridors';
+import { evaluateRoadReadiness } from '../utils/roadReadiness';
 
 export type BasemapMode = 'cyber_dark' | 'city_street';
 
@@ -35,14 +37,10 @@ const STYLE_URLS: Record<BasemapMode, string> = {
 
 const OFFLINE_FALLBACK_STYLE: maplibregl.StyleSpecification = {
   version: 8,
-  name: 'HexAir Offline Vector Fallback',
+  name: 'HexLane Offline Vector Fallback',
   sources: {},
   layers: [{ id: 'bg', type: 'background', paint: { 'background-color': '#0D131A' } }],
 };
-
-function shortLabel(name: string): string {
-  return name.split('(')[0].trim().split(' ').slice(0, 2).join(' ');
-}
 
 export default function HexMapCanvas({
   grounds,
@@ -306,7 +304,7 @@ export default function HexMapCanvas({
           id: 'ground-labels',
           data: grounds,
           getPosition: (d) => [d.lon, d.lat, 1550],
-          getText: (d) => shortLabel(d.name),
+          getText: (d) => shortCorridorLabel(getRoadCorridor(d.ground_id, d.name).roadName),
           getSize: 11,
           getColor: (d) =>
             d.ground_id === selectedGroundId ? [56, 189, 248, 255] : [241, 245, 249, 245],
@@ -512,38 +510,55 @@ export default function HexMapCanvas({
     <div ref={wrapperRef} className={`relative w-full h-full min-h-[520px] bg-map-canvas ${className}`}>
       <div ref={containerRef} className="absolute inset-0 w-full h-full" />
 
-      {hoverInfo && (
-        <div
-          className="pointer-events-none absolute z-20 bg-map-surface/95 border border-outline/40 px-md py-sm text-on-primary shadow-lg"
-          style={{
-            left: Math.min(hoverInfo.x + 14, 520),
-            top: Math.max(hoverInfo.y - 12, 16),
-          }}
-        >
-          <div className="font-title text-title-sm">{hoverInfo.ground.name}</div>
-          <div className="font-mono text-mono-sm text-slate-300 tabular-nums">
-            Res8: {hoverInfo.ground.h3_res8}
+      {hoverInfo && (() => {
+        const road = getRoadCorridor(hoverInfo.ground.ground_id, hoverInfo.ground.name);
+        const readiness = evaluateRoadReadiness({
+          exposureBand: hoverInfo.ground.exposure_band,
+          visibility: hoverInfo.ground.visibility,
+          relativeHumidity: hoverInfo.ground.relative_humidity_2m,
+          weatherCode: hoverInfo.ground.weather_code,
+          flags: hoverInfo.ground.flags,
+        });
+        return (
+          <div
+            className="pointer-events-none absolute z-20 bg-map-surface/95 border border-outline/40 px-md py-sm text-on-primary shadow-lg"
+            style={{
+              left: Math.min(hoverInfo.x + 14, 520),
+              top: Math.max(hoverInfo.y - 12, 16),
+            }}
+          >
+            <div className="font-title text-title-sm">{road.roadName}</div>
+            <div className="font-mono text-mono-sm text-slate-300 tabular-nums">
+              {road.corridorTag} · Res8: {hoverInfo.ground.h3_res8}
+            </div>
+            <div className="mt-xs flex flex-wrap items-center gap-sm font-mono text-mono-sm tabular-nums">
+              <span
+                className="px-xs py-0.5 text-white font-semibold"
+                style={{ backgroundColor: readiness.hex }}
+              >
+                {readiness.shortBadge}
+              </span>
+              <span
+                className="px-xs py-0.5 text-white"
+                style={{
+                  backgroundColor: (
+                    CPCB_BAND_STYLE[hoverInfo.ground.exposure_band || 'INSUFFICIENT_DATA'] ||
+                    CPCB_BAND_STYLE.INSUFFICIENT_DATA
+                  ).hex,
+                }}
+              >
+                {hoverInfo.ground.exposure_band}
+              </span>
+              <span>FOG: {readiness.fog.label}</span>
+              <span>{hoverInfo.ground.confidence_tier} CONF</span>
+            </div>
+            <div className="mt-xs font-mono text-mono-sm text-slate-400">
+              PM2.5: {hoverInfo.ground.pm25 != null ? `${Math.round(hoverInfo.ground.pm25)} µg/m³` : 'N/A'} ·{' '}
+              Vis: {readiness.fog.visibilityM != null ? `${readiness.fog.visibilityM} m` : 'N/A'}
+            </div>
           </div>
-          <div className="mt-xs flex items-center gap-sm font-mono text-mono-sm tabular-nums">
-            <span
-              className="px-xs py-0.5 text-white"
-              style={{
-                backgroundColor: (
-                  CPCB_BAND_STYLE[hoverInfo.ground.exposure_band || 'INSUFFICIENT_DATA'] ||
-                  CPCB_BAND_STYLE.INSUFFICIENT_DATA
-                ).hex,
-              }}
-            >
-              {hoverInfo.ground.exposure_band}
-            </span>
-            <span>{hoverInfo.ground.confidence_tier} CONF</span>
-            <span>PM2.5: {hoverInfo.ground.pm25 != null ? `${Math.round(hoverInfo.ground.pm25)} µg/m³` : 'N/A'}</span>
-          </div>
-          <div className="mt-xs font-mono text-mono-sm text-slate-400">
-            {hoverInfo.ground.data_source_type} · {hoverInfo.ground.metric_basis}
-          </div>
-        </div>
-      )}
+        );
+      })()}
     </div>
   );
 }

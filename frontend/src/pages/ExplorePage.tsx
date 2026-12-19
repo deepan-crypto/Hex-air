@@ -21,6 +21,8 @@ import {
 } from '../components/ui/ActionFeedback';
 import { fetchExploreCity } from '../api/client';
 import { CPCB_BAND_STYLE, CONFIDENCE_BADGE_GLYPH } from '../data/fallbackData';
+import { getPersonaUiMeta, mapRoadCodeLabel } from '../data/roadCorridors';
+import { ROAD_READINESS_HONESTY_NOTE, evaluateRoadReadiness } from '../utils/roadReadiness';
 import type { ExploreResponse, Persona } from '../types/hexair';
 
 interface ExplorePageProps {
@@ -172,6 +174,21 @@ export default function ExplorePage({ persona, onNotify }: ExplorePageProps) {
     return raw || [];
   }, [data, persona]);
 
+  const readiness = data
+    ? evaluateRoadReadiness({
+        exposureBand: data.summary.exposure_band,
+        visibility: data.weather.visibility,
+        relativeHumidity: data.weather.relative_humidity_2m,
+        weatherCode: data.weather.weather_code,
+        flags: combinedFlags,
+      })
+    : null;
+
+  const allFlags = useMemo(() => {
+    if (!readiness) return combinedFlags;
+    return Array.from(new Set([...combinedFlags, ...readiness.fog.fogFlags]));
+  }, [combinedFlags, readiness]);
+
   return (
     <div className="flex-1 flex flex-col">
       <IndeterminateBar active={lookupState === 'running'} />
@@ -206,7 +223,7 @@ export default function ExplorePage({ persona, onNotify }: ExplorePageProps) {
         {/* Explicit Banner Stamp */}
         <StatusBanner
           tone="info"
-          message="CITY_POINT_LOOKUP · NO_CURATED_AMENITIES — Live air quality and weather for any city; seating, flat-path, pitch, and Pareto ground ranking apply to the 12 Delhi NCR curated grounds."
+          message="CITY_POINT_LOOKUP · NO_CURATED_AMENITIES — Live air quality, weather & IMD visibility readiness for any city; corridor pullover, shoulder & Pareto road ranking apply to the 12 Delhi NCR corridors."
         />
       </section>
 
@@ -223,7 +240,7 @@ export default function ExplorePage({ persona, onNotify }: ExplorePageProps) {
             <p className="font-body text-body-md text-[#6B1F29]">
               {errorCode === 'CITY_NOT_FOUND'
                 ? `No geocoding match was found for "${activeCityQuery}". Choose an autocomplete suggestion or try another city name.`
-                : 'Live API is unreachable or VITE_API_BASE_URL is not configured. HexAir will not fabricate live air-quality readings for arbitrary cities.'}
+                : 'Live API is unreachable or VITE_API_BASE_URL is not configured. HexLane will not fabricate live air-quality readings for arbitrary cities.'}
             </p>
             {errorDetail && (
               <pre className="font-mono text-mono-sm bg-surface border border-[#8E2F3B]/40 p-sm text-[#6B1F29] whitespace-pre-wrap">
@@ -245,7 +262,7 @@ export default function ExplorePage({ persona, onNotify }: ExplorePageProps) {
                 to="/advisor"
                 className="px-md py-xs bg-surface border border-outline rounded-sm font-label text-label-xs text-on-surface hover:border-primary"
               >
-                ← Back to Delhi NCR Grounds
+                ← Back to Delhi NCR Roads
               </Link>
             </div>
           </div>
@@ -275,46 +292,87 @@ export default function ExplorePage({ persona, onNotify }: ExplorePageProps) {
             </span>
           </div>
 
-          {/* Decoupled Verdict Row */}
+          {/* Combined Road Readiness Banner + Decoupled 3-Block Verdict Row */}
+          {readiness && (
+            <div className={`px-xl py-lg border-b border-outline flex flex-wrap items-center justify-between gap-md ${readiness.bannerClasses}`}>
+              <div className="flex flex-col gap-xs">
+                <div className="flex flex-wrap items-center gap-sm">
+                  <span className="px-sm py-0.5 bg-primary text-on-primary font-mono text-mono-sm font-semibold">
+                    {readiness.shortBadge}
+                  </span>
+                  <span className="font-headline text-headline-md text-on-surface">
+                    {readiness.label} — {data.location.name}
+                  </span>
+                </div>
+                <p className="font-body text-body-md text-on-surface">{readiness.summary}</p>
+                <p className="font-mono text-[11px] text-ink-muted">{ROAD_READINESS_HONESTY_NOTE}</p>
+              </div>
+              <span className="font-mono text-mono-sm bg-surface border border-outline px-sm py-xs text-on-surface shrink-0">
+                {getPersonaUiMeta(persona).label}
+              </span>
+            </div>
+          )}
+
           <section
-            aria-label="Exposure band and decoupled data confidence"
+            aria-label="Pollution band, IMD fog tier, and decoupled data confidence"
             className="grid grid-cols-1 md:grid-cols-12 border-b border-outline"
           >
-            <div className="md:col-span-7 p-xl md:border-r md:border-outline flex flex-col justify-between gap-md bg-surface">
-              <div className="flex flex-col gap-sm">
-                <span className="font-label text-label-xs uppercase text-ink-muted">
-                  EXPOSURE BAND (CURRENT TARGET HOUR)
-                </span>
-                <div className="flex items-stretch gap-md">
-                  <div className={`w-1.5 ${bandMeta.barClass} shrink-0`} aria-hidden="true" />
-                  <div className="flex flex-col gap-xs">
-                    <span className="font-display text-display-lg text-on-surface tracking-tight">
-                      {bandMeta.label}
-                    </span>
-                    <span className={`font-mono text-mono-md tabular-nums ${bandMeta.textClass}`}>
-                      {persona === 'cricket' ? data.personas.cricket.verdict : data.personas.elder.verdict}
-                    </span>
-                  </div>
+            <div className="md:col-span-4 p-xl md:border-r md:border-outline flex flex-col justify-between gap-sm bg-surface">
+              <span className="font-label text-label-xs uppercase text-ink-muted">
+                POLLUTION (CPCB AQI)
+              </span>
+              <div className="flex items-stretch gap-md">
+                <div className={`w-1.5 ${bandMeta.barClass} shrink-0`} aria-hidden="true" />
+                <div className="flex flex-col gap-xs">
+                  <span className="font-headline text-headline-md text-on-surface">{bandMeta.label}</span>
+                  <span className={`font-mono text-mono-sm tabular-nums ${bandMeta.textClass}`}>
+                    {persona === 'cricket' ? data.personas.cricket.verdict : data.personas.elder.verdict}
+                  </span>
                 </div>
               </div>
               <p className="font-body text-body-md text-ink-muted">
-                Live city lookup evaluated with CPCB continuous breakpoints ({data.summary.metric_basis}).
+                Evaluated with CPCB continuous breakpoints ({data.summary.metric_basis}).
               </p>
             </div>
 
-            <div className="md:col-span-5 p-xl flex flex-col justify-between gap-md bg-canvas">
-              <div className="flex flex-col gap-sm">
-                <span className="font-label text-label-xs uppercase text-ink-muted">
-                  DATA CONFIDENCE (INDEPENDENT)
+            <div className="md:col-span-4 p-xl md:border-r md:border-outline flex flex-col justify-between gap-sm bg-surface">
+              <span className="font-label text-label-xs uppercase text-ink-muted">
+                FOG (IMD VISIBILITY)
+              </span>
+              {readiness && (
+                <>
+                  <div className="flex items-stretch gap-md">
+                    <div className={`w-1.5 ${readiness.fog.barClass} shrink-0`} aria-hidden="true" />
+                    <div className="flex flex-col gap-xs">
+                      <span className="font-headline text-headline-md text-on-surface">
+                        {readiness.fog.label}
+                      </span>
+                      <span className={`font-mono text-mono-sm tabular-nums ${readiness.fog.textClass}`}>
+                        Visibility:{' '}
+                        {readiness.fog.visibilityM !== null ? `${readiness.fog.visibilityM} m` : 'UNKNOWN'}
+                      </span>
+                    </div>
+                  </div>
+                  <p className="font-mono text-mono-sm text-ink-muted">
+                    {readiness.fog.fogFlags.length > 0
+                      ? readiness.fog.fogFlags.join(' · ')
+                      : 'IMD fog visibility evaluated separately from AQI.'}
+                  </p>
+                </>
+              )}
+            </div>
+
+            <div className="md:col-span-4 p-xl flex flex-col justify-between gap-sm bg-canvas">
+              <span className="font-label text-label-xs uppercase text-ink-muted">
+                DATA CONFIDENCE (INDEPENDENT)
+              </span>
+              <div>
+                <span
+                  role="status"
+                  className="inline-flex items-center px-sm py-xs bg-primary text-on-primary rounded-none font-mono text-mono-sm tabular-nums"
+                >
+                  {confGlyph}
                 </span>
-                <div>
-                  <span
-                    role="status"
-                    className="inline-flex items-center px-sm py-xs bg-primary text-on-primary rounded-none font-mono text-mono-sm tabular-nums"
-                  >
-                    {confGlyph}
-                  </span>
-                </div>
               </div>
               <p className="font-mono text-mono-sm tabular-nums text-ink-muted leading-relaxed">
                 {data.summary.confidence_reason}
@@ -335,23 +393,23 @@ export default function ExplorePage({ persona, onNotify }: ExplorePageProps) {
             </span>
           </div>
 
-          {/* Side-by-Side Persona Strip + Explicit Modifier Flags */}
-          <section aria-label="Elder and Cricket persona verdicts" className="border-b border-outline">
+          {/* Side-by-Side Travel Mode Strip + Explicit Modifier Flags */}
+          <section aria-label="Walk / 2-Wheeler and Car / Highway travel mode verdicts" className="border-b border-outline">
             <div className="grid grid-cols-1 md:grid-cols-2 divide-y md:divide-y-0 md:divide-x divide-outline bg-surface">
               <div className={`p-lg flex flex-col gap-xs ${persona === 'elder' ? 'bg-canvas border-l-4 border-l-primary' : ''}`}>
                 <div className="flex items-center justify-between gap-sm">
-                  <span className="font-label text-label-xs uppercase text-ink-muted">ELDER WALK VERDICT</span>
+                  <span className="font-label text-label-xs uppercase text-ink-muted">WALK / 2-WHEELER VERDICT</span>
                   {persona === 'elder' && (
                     <span className="font-mono text-[10px] bg-primary text-on-primary px-xs">● ACTIVE</span>
                   )}
                 </div>
                 <span className="font-title text-title-sm text-on-surface">{data.personas.elder.verdict}</span>
-                <span className="font-mono text-mono-sm text-ink-muted">Target hour assessment</span>
+                <span className="font-mono text-mono-sm text-ink-muted">Target hour assessment (short trips ≤ 3 km)</span>
               </div>
 
               <div className={`p-lg flex flex-col gap-xs ${persona === 'cricket' ? 'bg-canvas border-l-4 border-l-primary' : ''}`}>
                 <div className="flex items-center justify-between gap-sm">
-                  <span className="font-label text-label-xs uppercase text-ink-muted">CRICKET TEAM (2H PEAK)</span>
+                  <span className="font-label text-label-xs uppercase text-ink-muted">CAR / HIGHWAY (2H PEAK)</span>
                   {persona === 'cricket' && (
                     <span className="font-mono text-[10px] bg-primary text-on-primary px-xs">● ACTIVE</span>
                   )}
@@ -364,14 +422,18 @@ export default function ExplorePage({ persona, onNotify }: ExplorePageProps) {
             </div>
 
             <div className="border-t border-outline px-xl py-md flex flex-wrap items-center gap-sm bg-surface">
-              {combinedFlags.map((flag) => (
-                <span
-                  key={flag}
-                  className="inline-flex items-center px-sm py-xs bg-canvas text-on-surface border border-outline font-mono text-mono-sm tabular-nums"
-                >
-                  {flag}
-                </span>
-              ))}
+              {allFlags.map((rawFlag) => {
+                const mapped = mapRoadCodeLabel(rawFlag);
+                return (
+                  <span
+                    key={rawFlag}
+                    title={mapped.label !== mapped.rawCode ? `Backend flag: ${mapped.rawCode}` : undefined}
+                    className="inline-flex items-center px-sm py-xs bg-canvas text-on-surface border border-outline font-mono text-mono-sm tabular-nums"
+                  >
+                    {mapped.label}
+                  </span>
+                );
+              })}
             </div>
           </section>
 

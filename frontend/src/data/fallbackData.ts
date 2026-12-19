@@ -370,22 +370,22 @@ function verdictForBand(band: ExposureBand): { verdict: string; note: string } {
     case 'GOOD':
       return {
         verdict: 'LOWER_EXPOSURE_WINDOW',
-        note: 'Lower exposure window based on current band; not a guarantee of air safety.',
+        note: 'Lower-hazard window based on current pollution & visibility bands; not a guarantee of road safety.',
       };
     case 'SATISFACTORY':
       return {
         verdict: 'SHORT_LOW_EXERTION',
-        note: 'Consider shorter, lower-exertion activity and monitor sensitive symptoms.',
+        note: 'Consider shorter exposure along this corridor and monitor sensitive breathing conditions.',
       };
     case 'MODERATE':
       return {
         verdict: 'SHIFT_TIME_OR_GROUND',
-        note: 'Moderate exposure band: consider shifting to a cleaner ground or upcoming window.',
+        note: 'Moderate exposure band: consider delaying travel or shifting to an alternate corridor.',
       };
     default:
       return {
         verdict: 'AVOID_OUTDOOR_STRESS',
-        note: 'Older adults and heart/lung patients advised to avoid prolonged outdoor stress.',
+        note: 'Avoid prolonged outdoor travel or exposed 2-wheeler commutes along this corridor right now.',
       };
   }
 }
@@ -396,10 +396,13 @@ export function getFallbackGrounds(persona: Persona): GroundAssessment[] {
     const h3_res7 = latLngToCell(s.lat, s.lon, 7);
     const h3_res4_parent = cellToParent(h3_res8, 4);
     const v = verdictForBand(s.exposure_band);
+    const visM = s.pm25 >= 220 ? 140 : s.pm25 >= 150 ? 320 : s.pm25 >= 100 ? 680 : 1250;
+    const rh = visM < 500 ? 88 : visM < 1000 ? 78 : 62;
+    const wCode = visM < 1000 ? 45 : 2;
     const flags: string[] = [];
     if (s.pm25 > 60) flags.push('WHO_4X_GAP');
     flags.push('LOW_WIND_STAGNATION (3.2 km/h)');
-    if (s.pm25 > 120) flags.push('LOW_VISIBILITY_FOG (680 m)');
+    if (visM < 1000) flags.push(`LOW_VISIBILITY_FOG (${visM} m)`);
     if (s.pm25 > 150) flags.push('RISING_3H_TREND');
     if (persona === 'elder' && (!s.seating || !s.flat_path)) flags.push('NO_SEATING_OR_UNEVEN');
     if (persona === 'elder' && s.seating && s.flat_path) flags.push('SEATING_YES · FLAT_PATH');
@@ -447,9 +450,12 @@ export function getFallbackGrounds(persona: Persona): GroundAssessment[] {
       last_updated_age_min: s.age_min,
       verdict: v.verdict,
       flags,
+      visibility: visM,
+      relative_humidity_2m: rh,
+      weather_code: wCode,
       advisory_note:
         persona === 'cricket' && s.exposure_band === 'VERY_POOR'
-          ? 'High-minute-ventilation squad practice advised to defer until the 13:00–15:00 Moderate window.'
+          ? 'Elevated 2-hour corridor hazard; delay travel until the 13:00–15:00 Moderate window.'
           : v.note,
     };
   });
@@ -613,6 +619,7 @@ export function getFallbackWindows(groundId: string, persona: Persona): WindowsR
     const hr = (8 + idx) % 24;
     const hrStr = String(hr).padStart(2, '0');
     const day = 8 + idx >= 24 ? '2026-12-20' : '2026-12-19';
+    const slotVis = hr >= 11 && hr <= 16 ? 1350 : hr >= 22 || hr <= 6 ? 170 : 420;
     return {
       hour_ts: `${day}T${hrStr}:00:00Z`,
       metric_basis: idx < 3 ? 'HOURLY_PM25_PROXY' : 'CPCB_BREAKPOINT_MODEL_ESTIMATE',
@@ -622,6 +629,9 @@ export function getFallbackWindows(groundId: string, persona: Persona): WindowsR
       pm25,
       aqi: Math.min(500, Math.round(pm25 * 1.8)),
       data_source_type: idx < 3 ? 'LIVE' : 'MODEL_ESTIMATE',
+      visibility: slotVis,
+      relative_humidity_2m: slotVis < 500 ? 86 : 64,
+      weather_code: slotVis < 1000 ? 45 : 2,
     };
   });
 

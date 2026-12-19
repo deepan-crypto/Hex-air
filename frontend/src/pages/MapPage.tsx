@@ -12,6 +12,8 @@ import {
 } from '../components/ui/ActionFeedback';
 import { fetchGraph, fetchGrounds, fetchRecommend } from '../api/client';
 import { CPCB_BAND_STYLE } from '../data/fallbackData';
+import { getRoadCorridor } from '../data/roadCorridors';
+import { evaluateRoadReadiness } from '../utils/roadReadiness';
 import type { GraphResponse, GroundAssessment, Persona, RankedCandidate } from '../types/hexair';
 
 interface MapPageProps {
@@ -86,7 +88,8 @@ export default function MapPage({
       window.setTimeout(() => setInspectorFlash(false), 750);
       const chosen = grounds.find((g) => g.ground_id === groundId);
       if (chosen) {
-        const msg = `✓ SELECTED · ${chosen.name} · Res8 ${chosen.h3_res8} · ${chosen.confidence_tier} CONF`;
+        const road = getRoadCorridor(chosen.ground_id, chosen.name);
+        const msg = `✓ SELECTED · ${road.roadName} · Res8 ${chosen.h3_res8} · ${chosen.confidence_tier} CONF`;
         setStatusNote({ tone: 'done', message: msg });
         onNotify?.({ id: `map-hex-${Date.now()}`, tone: 'info', message: msg });
       }
@@ -122,6 +125,19 @@ export default function MapPage({
   }, [effectiveGroundId, persona, onOfflineChange, onNotify]);
 
   const selectedGround = grounds.find((g) => g.ground_id === effectiveGroundId) || grounds[0];
+  const selectedCorridor = selectedGround
+    ? getRoadCorridor(selectedGround.ground_id, selectedGround.name)
+    : null;
+  const nextCorridor = nextGround ? getRoadCorridor(nextGround.ground_id, nextGround.name) : null;
+  const readiness = selectedGround
+    ? evaluateRoadReadiness({
+        exposureBand: selectedGround.exposure_band,
+        visibility: selectedGround.visibility,
+        relativeHumidity: selectedGround.relative_humidity_2m,
+        weatherCode: selectedGround.weather_code,
+        flags: selectedGround.flags,
+      })
+    : null;
   const bandMeta =
     CPCB_BAND_STYLE[selectedGround?.exposure_band || 'INSUFFICIENT_DATA'] ||
     CPCB_BAND_STYLE.INSUFFICIENT_DATA;
@@ -143,14 +159,16 @@ export default function MapPage({
         <div className="p-md lg:px-xl border-r border-b lg:border-b-0 border-outline flex flex-col gap-xs">
           <span className="font-label text-label-xs uppercase text-ink-muted">MONITORED HEXES</span>
           <div className="flex items-baseline justify-between gap-sm">
-            <span className="font-headline text-headline-md tabular-nums text-on-surface">{grounds.length} Grounds</span>
+            <span className="font-headline text-headline-md tabular-nums text-on-surface">{grounds.length} Corridors</span>
             <span className="font-mono text-mono-sm text-cpcb-good tabular-nums">{liveCount} LIVE · {camsCount} CAMS</span>
           </div>
         </div>
         <div className="p-md lg:px-xl lg:border-r border-b lg:border-b-0 border-outline flex flex-col gap-xs">
-          <span className="font-label text-label-xs uppercase text-ink-muted">SELECTED EXPOSURE</span>
+          <span className="font-label text-label-xs uppercase text-ink-muted">POLLUTION / FOG READINESS</span>
           <div className="flex items-baseline justify-between gap-sm">
-            <span className={`font-headline text-headline-md tabular-nums ${bandMeta.textClass}`}>{bandMeta.label}</span>
+            <span className={`font-headline text-headline-md tabular-nums ${bandMeta.textClass}`}>
+              {readiness ? `${readiness.shortBadge} · ${bandMeta.label}` : bandMeta.label}
+            </span>
             <span className="font-mono text-mono-sm text-ink-muted tabular-nums">
               {selectedGround?.pm25 != null ? `${Math.round(selectedGround.pm25)} µg/m³` : 'N/A'}
             </span>
@@ -168,10 +186,10 @@ export default function MapPage({
           </div>
         </div>
         <div className="p-md lg:px-xl flex flex-col gap-xs">
-          <span className="font-label text-label-xs uppercase text-ink-muted">NEXT BEST GROUND</span>
+          <span className="font-label text-label-xs uppercase text-ink-muted">ALTERNATE CORRIDOR</span>
           <div className="flex items-baseline justify-between gap-sm">
             <span className="font-title text-title-sm text-on-surface truncate">
-              {nextGround ? nextGround.name : 'Use 24h Window'}
+              {nextCorridor ? nextCorridor.roadName : 'Use 24h Window'}
             </span>
             <span className="font-mono text-mono-sm text-cpcb-moderate tabular-nums shrink-0">
               {nextGround ? `${nextGround.straight_line_km} km` : '—'}
@@ -260,14 +278,14 @@ export default function MapPage({
           {/* Minimal Bottom-Left Map Legend Bar */}
           <div className="absolute bottom-lg left-lg z-10 bg-[#14181D] border border-[#242B33] px-md py-xs">
             <p className="font-mono text-mono-sm tabular-nums text-[#F1F5F9]">
-              Delhi Streets · Pulse: target hub · Amber: Station→Ground · Emerald arc: Next Ground ({nextGround ? `${nextGround.straight_line_km} km` : 'none'})
+              Delhi Streets · Pulse: corridor hub · Amber: Station→Corridor · Emerald arc: Alternate Road ({nextGround ? `${nextGround.straight_line_km} km` : 'none'})
             </p>
           </div>
         </section>
 
         {/* RIGHT: Inspector Rail (360px) */}
         <aside
-          aria-label="Zone and graph inspector"
+          aria-label="Corridor and graph inspector"
           className={`w-full lg:w-[360px] shrink-0 bg-surface lg:border-l flex flex-col justify-between transition-all duration-200 ${
             inspectorFlash ? 'border-2 border-primary bg-[#EAF4EF]' : 'border-outline'
           }`}
@@ -276,7 +294,7 @@ export default function MapPage({
             <section className="p-lg border-b border-outline flex flex-col gap-md bg-canvas">
               <div className="flex items-center justify-between gap-sm">
                 <span className="font-label text-label-xs uppercase text-ink-muted">
-                  ENTER OR SELECT AREA / GROUND
+                  SELECT DELHI ROAD CORRIDOR
                 </span>
                 <ActionButton
                   id="map-refresh-btn"
@@ -296,10 +314,11 @@ export default function MapPage({
               />
               {statusNote && <StatusBanner tone={statusNote.tone} message={statusNote.message} />}
 
-              {selectedGround && (
+              {selectedGround && selectedCorridor && (
                 <div className="flex flex-col gap-xs font-mono text-mono-sm tabular-nums text-ink-muted">
+                  <span className="font-title text-title-sm text-on-surface">{selectedCorridor.roadName}</span>
                   <span>
-                    {selectedGround.lat.toFixed(4)}° N, {selectedGround.lon.toFixed(4)}° E
+                    {selectedCorridor.corridorTag} · {selectedGround.lat.toFixed(4)}° N, {selectedGround.lon.toFixed(4)}° E
                   </span>
                   <span className="text-on-surface">Res 8: {selectedGround.h3_res8}</span>
                   <span>
@@ -308,11 +327,18 @@ export default function MapPage({
                 </div>
               )}
 
+              {readiness && (
+                <div className={`border px-sm py-xs font-mono text-mono-sm font-semibold ${readiness.bannerClasses}`}>
+                  {readiness.shortBadge} · {readiness.label} (Fog: {readiness.fog.label}
+                  {readiness.fog.visibilityM !== null ? ` · ${readiness.fog.visibilityM}m` : ''})
+                </div>
+              )}
+
               <div className="grid grid-cols-2 gap-sm">
                 <div
                   className={`border border-outline border-l-4 ${bandMeta.borderLeftClass} bg-canvas px-sm py-sm flex flex-col gap-xs`}
                 >
-                  <span className="font-mono text-mono-sm text-ink-muted">EXPOSURE</span>
+                  <span className="font-mono text-mono-sm text-ink-muted">POLLUTION</span>
                   <span className="font-label text-label-xs text-on-surface">{bandMeta.label}</span>
                 </div>
                 <div className="border border-outline bg-canvas px-sm py-sm flex flex-col gap-xs">
@@ -448,7 +474,7 @@ export default function MapPage({
               to="/advisor"
               className="w-full inline-flex items-center justify-center px-lg py-md bg-primary text-on-primary rounded-sm border border-primary font-label text-label-xs hover:opacity-90 transition-opacity duration-150"
             >
-              Inspect in Advisor →
+              Inspect in Road Advisor →
             </Link>
           </div>
         </aside>

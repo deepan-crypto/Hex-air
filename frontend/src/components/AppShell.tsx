@@ -1,5 +1,6 @@
 import React from 'react';
 import { Link, useLocation } from 'react-router-dom';
+import { getPersonaUiMeta } from '../data/roadCorridors';
 import type { Persona } from '../types/hexair';
 
 interface AppShellProps {
@@ -9,7 +10,7 @@ interface AppShellProps {
 }
 
 const NAV_ITEMS = [
-  { to: '/advisor', label: 'Advisor' },
+  { to: '/advisor', label: 'Road Advisor' },
   { to: '/explore', label: 'Explore City' },
   { to: '/map', label: 'Map & Graph' },
   { to: '/pipeline', label: 'Pipeline' },
@@ -22,6 +23,8 @@ export default function AppShell({
 }: AppShellProps) {
   const { pathname } = useLocation();
   const isElder = persona === 'elder';
+  const walkMeta = getPersonaUiMeta('elder');
+  const carMeta = getPersonaUiMeta('cricket');
 
   return (
     <div className="min-h-screen flex flex-col max-w-[1440px] mx-auto bg-surface border-x border-outline transition-colors duration-200">
@@ -45,20 +48,20 @@ export default function AppShell({
             >
               <polygon points="12 2 21 7 21 17 12 22 3 17 3 7 12 2" />
             </svg>
-            <span className="font-headline text-headline-md tracking-tight text-on-surface">HEXAIR</span>
+            <span className="font-headline text-headline-md tracking-tight text-on-surface">HEXLANE</span>
           </Link>
           <span className="inline-flex items-center gap-xs font-mono text-mono-sm tabular-nums text-ink-muted border border-outline px-xs py-xs bg-canvas">
             <span className="relative flex h-2 w-2">
               <span className="animate-beacon absolute inline-flex h-full w-full rounded-full bg-cpcb-good opacity-75" />
               <span className="relative inline-flex rounded-full h-2 w-2 bg-cpcb-good" />
             </span>
-            DELHI NCR
+            DELHI WINTER ROAD ADVISOR · AWS: hexair
           </span>
         </div>
 
         {/* Center: Plain underline nav tabs */}
         <nav aria-label="Primary sections" className="flex items-stretch self-stretch">
-          <div role="tablist" aria-label="HexAir views" className="flex items-stretch gap-xl">
+          <div role="tablist" aria-label="HexLane views" className="flex items-stretch gap-xl">
             {NAV_ITEMS.map((item) => {
               const active = pathname === item.to;
               return (
@@ -96,7 +99,7 @@ export default function AppShell({
               }
             >
               {isElder && <span aria-hidden="true">●</span>}
-              <span>Elder Walk</span>
+              <span>{walkMeta.label}</span>
             </button>
             <button
               id="btn-cricket"
@@ -110,7 +113,7 @@ export default function AppShell({
               }
             >
               {!isElder && <span aria-hidden="true">●</span>}
-              <span>Cricket Team</span>
+              <span>{carMeta.label}</span>
             </button>
           </div>
 
@@ -128,10 +131,10 @@ export default function AppShell({
       {/* Minimal 32px Footer */}
       <footer className="min-h-[32px] border-t border-outline bg-canvas px-xl py-sm flex flex-wrap items-center justify-between gap-md transition-colors duration-200">
         <p className="font-mono text-mono-sm tabular-nums text-ink-muted">
-          Data: OpenAQ v3 · Weather &amp; AQ: Open-Meteo.com (CC BY 4.0) &amp; Copernicus CAMS · Grounds: SIMULATED_CURATED · Distances: straight-line estimate
+          Live AQI: OpenAQ v3 · Model AQ &amp; Visibility: Open-Meteo.com (CC BY 4.0) &amp; Copernicus CAMS · Corridors: SIMULATED_CURATED
         </p>
         <p className="font-mono text-mono-sm text-ink-muted">
-          Decision-support prototype, not medical advice.
+          Decision-support prototype — not medical, traffic-safety, or live navigation advice.
         </p>
       </footer>
     </div>

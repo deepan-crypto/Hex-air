@@ -132,7 +132,7 @@ export default function CoreFeaturesSection() {
           </div>
         </motion.div>
 
-        {/* 03 · ELDER VS CRICKET RULE ENGINE */}
+        {/* 03 · WALK / 2W VS CAR / 2H ENGINE */}
         <motion.div
           initial={{ opacity: 0, y: 16 }}
           whileInView={{ opacity: 1, y: 0 }}
@@ -143,14 +143,14 @@ export default function CoreFeaturesSection() {
         >
           <div className="flex flex-col gap-xs">
             <span className="font-mono text-mono-sm text-ink-muted">
-              {selectedFeatureId === 'f3' ? '● ' : ''}03 · ELDER VS. CRICKET RULE ENGINE
+              {selectedFeatureId === 'f3' ? '● ' : ''}03 · WALK / 2W VS. CAR / 2H ENGINE
             </span>
             <p className="font-body text-body-md text-on-surface">Zero arbitrary decimal weights.</p>
           </div>
           <div className="bg-canvas border border-outline p-md flex flex-col gap-xs font-mono text-mono-sm">
-            <span className="text-on-surface">Elder: max 3 km · seating · flat path</span>
-            <span className="text-ink-muted">Cricket: max 10 km · 2h [t,t+1] peak · pitch/lights</span>
-            <span className="text-on-surface pt-xs border-t border-outline">WHO_4X_GAP · LOW_VISIBILITY_FOG · RISING_3H_TREND</span>
+            <span className="text-on-surface">Walk / 2-Wheeler: max 3 km · pullover · paved shoulder</span>
+            <span className="text-ink-muted">Car / Highway: max 10 km · 2h [t,t+1] peak · lighting/fog</span>
+            <span className="text-on-surface pt-xs border-t border-outline">WHO_4X_GAP · LOW_VISIBILITY_FOG · WMO_FOG_45_48</span>
           </div>
         </motion.div>
 

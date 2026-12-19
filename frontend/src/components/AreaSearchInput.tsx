@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { GroundAssessment } from '../types/hexair';
 import { CPCB_BAND_STYLE } from '../data/fallbackData';
+import { getRoadCorridor } from '../data/roadCorridors';
 
 interface LocalityAnchor {
   label: string;
@@ -47,25 +48,26 @@ export default function AreaSearchInput({
   grounds,
   selectedGroundId,
   onSelectGround,
-  placeholder = 'Type area or ground (e.g. Lodhi, Nehru, Gurugram, Saket)...',
+  placeholder = 'Type road or area (e.g. Outer Ring Road, DND, ITO, Saket)...',
   showH3Meta = false,
   className = '',
 }: AreaSearchInputProps) {
   const selectedGround = grounds.find((g) => g.ground_id === selectedGroundId) || grounds[0];
+  const selectedCorridor = selectedGround ? getRoadCorridor(selectedGround.ground_id, selectedGround.name) : null;
   const [query, setQuery] = useState('');
   const [isOpen, setIsOpen] = useState(false);
   const [matchedNotice, setMatchedNotice] = useState<string | null>(null);
   const containerRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
-    if (!isOpen && selectedGround) {
+    if (!isOpen && selectedGround && selectedCorridor) {
       setQuery(
         showH3Meta
-          ? `${selectedGround.name} · Res8 ${selectedGround.h3_res8}`
-          : selectedGround.name,
+          ? `${selectedCorridor.roadName} · Res8 ${selectedGround.h3_res8}`
+          : selectedCorridor.roadName,
       );
     }
-  }, [selectedGround, isOpen, showH3Meta]);
+  }, [selectedGround, selectedCorridor, isOpen, showH3Meta]);
 
   useEffect(() => {
     function handleOutsideClick(e: MouseEvent) {
@@ -80,20 +82,23 @@ export default function AreaSearchInput({
   const normalizedQuery = query.trim().toLowerCase();
 
   const matchingGrounds = useMemo(() => {
-    if (!normalizedQuery || (selectedGround && query.startsWith(selectedGround.name) && !isOpen)) {
+    if (!normalizedQuery || (selectedCorridor && query.startsWith(selectedCorridor.roadName) && !isOpen)) {
       return grounds;
     }
-    // If query still contains the full "Name · Res8 ..." string when just focused, show all
-    if (selectedGround && normalizedQuery === `${selectedGround.name} · res8 ${selectedGround.h3_res8}`.toLowerCase()) {
+    if (selectedGround && selectedCorridor && normalizedQuery === `${selectedCorridor.roadName} · res8 ${selectedGround.h3_res8}`.toLowerCase()) {
       return grounds;
     }
-    return grounds.filter(
-      (g) =>
-        g.name.toLowerCase().includes(normalizedQuery) ||
+    return grounds.filter((g) => {
+      const road = getRoadCorridor(g.ground_id, g.name);
+      return (
+        road.roadName.toLowerCase().includes(normalizedQuery) ||
+        road.corridorTag.toLowerCase().includes(normalizedQuery) ||
+        road.stretch.toLowerCase().includes(normalizedQuery) ||
         g.ground_id.toLowerCase().includes(normalizedQuery) ||
-        g.h3_res8.toLowerCase().includes(normalizedQuery),
-    );
-  }, [grounds, normalizedQuery, query, selectedGround, isOpen]);
+        g.h3_res8.toLowerCase().includes(normalizedQuery)
+      );
+    });
+  }, [grounds, normalizedQuery, query, selectedGround, selectedCorridor, isOpen]);
 
   const matchingLocalities = useMemo(() => {
     if (!normalizedQuery || matchingGrounds.length === grounds.length) return [];
@@ -112,10 +117,11 @@ export default function AreaSearchInput({
   }, [grounds, matchingGrounds.length, normalizedQuery]);
 
   const selectGroundItem = (g: GroundAssessment, customNotice: string | null = null) => {
+    const road = getRoadCorridor(g.ground_id, g.name);
     onSelectGround(g.ground_id);
     setMatchedNotice(customNotice);
     setIsOpen(false);
-    setQuery(showH3Meta ? `${g.name} · Res8 ${g.h3_res8}` : g.name);
+    setQuery(showH3Meta ? `${road.roadName} · Res8 ${g.h3_res8}` : road.roadName);
   };
 
   const handleSubmit = (e: React.FormEvent) => {
@@ -126,9 +132,10 @@ export default function AreaSearchInput({
     }
     if (matchingLocalities.length > 0 && matchingLocalities[0].nearestGround) {
       const loc = matchingLocalities[0];
+      const road = getRoadCorridor(loc.nearestGround.ground_id, loc.nearestGround.name);
       selectGroundItem(
         loc.nearestGround,
-        `Nearest monitored ground to "${loc.label}": ${loc.nearestGround.name} (${loc.distKm} km)`,
+        `Nearest monitored corridor to "${loc.label}": ${road.roadName} (${loc.distKm} km)`,
       );
       return;
     }
@@ -143,9 +150,10 @@ export default function AreaSearchInput({
         return best;
       }, null);
       if (nearest) {
+        const road = getRoadCorridor(nearest.ground.ground_id, nearest.ground.name);
         selectGroundItem(
           nearest.ground,
-          `Nearest monitored ground to (${lat.toFixed(3)}, ${lon.toFixed(3)}): ${nearest.ground.name} (${nearest.dist.toFixed(1)} km)`,
+          `Nearest monitored corridor to (${lat.toFixed(3)}, ${lon.toFixed(3)}): ${road.roadName} (${nearest.dist.toFixed(1)} km)`,
         );
       }
     }
@@ -155,7 +163,7 @@ export default function AreaSearchInput({
     <div ref={containerRef} className={`relative ${className}`}>
       <form onSubmit={handleSubmit} className="relative flex items-center">
         <label htmlFor="area-search-input" className="sr-only">
-          Enter or select Delhi NCR area or ground
+          Enter or select Delhi NCR road corridor or area
         </label>
         <svg
           width="14"
@@ -212,6 +220,7 @@ export default function AreaSearchInput({
           className="absolute z-40 left-0 right-0 mt-xs max-h-64 overflow-y-auto bg-surface border border-outline shadow-lg"
         >
           {matchingGrounds.map((g) => {
+            const road = getRoadCorridor(g.ground_id, g.name);
             const bandMeta =
               CPCB_BAND_STYLE[g.exposure_band || 'INSUFFICIENT_DATA'] ||
               CPCB_BAND_STYLE.INSUFFICIENT_DATA;
@@ -228,9 +237,9 @@ export default function AreaSearchInput({
                 }`}
               >
                 <div className="flex flex-col min-w-0">
-                  <span className="font-body text-body-md text-on-surface truncate">{g.name}</span>
+                  <span className="font-body text-body-md text-on-surface truncate">{road.roadName}</span>
                   <span className="font-mono text-mono-sm text-ink-muted tabular-nums">
-                    {g.h3_res8} · {g.data_source_type}
+                    {road.corridorTag} · {g.h3_res8} · {g.data_source_type}
                   </span>
                 </div>
                 <span className={`font-mono text-mono-sm shrink-0 ${bandMeta.textClass}`}>
@@ -240,33 +249,36 @@ export default function AreaSearchInput({
             );
           })}
 
-          {matchingLocalities.map((loc) => (
-            <button
-              key={loc.label}
-              type="button"
-              onClick={() =>
-                selectGroundItem(
-                  loc.nearestGround,
-                  `Matched area "${loc.label}" → ${loc.nearestGround.name} (${loc.distKm} km)`,
-                )
-              }
-              className="w-full text-left px-md py-sm border-b border-outline last:border-b-0 flex items-center justify-between gap-sm hover:bg-canvas cursor-pointer"
-            >
-              <div className="flex flex-col min-w-0">
-                <span className="font-body text-body-md text-on-surface truncate">
-                  Area: {loc.label}
-                </span>
-                <span className="font-mono text-mono-sm text-ink-muted">
-                  Nearest ground: {loc.nearestGround.name} ({loc.distKm} km)
-                </span>
-              </div>
-              <span className="font-mono text-mono-sm text-cpcb-moderate shrink-0">SELECT →</span>
-            </button>
-          ))}
+          {matchingLocalities.map((loc) => {
+            const nearestRoad = getRoadCorridor(loc.nearestGround.ground_id, loc.nearestGround.name);
+            return (
+              <button
+                key={loc.label}
+                type="button"
+                onClick={() =>
+                  selectGroundItem(
+                    loc.nearestGround,
+                    `Matched area "${loc.label}" → ${nearestRoad.roadName} (${loc.distKm} km)`,
+                  )
+                }
+                className="w-full text-left px-md py-sm border-b border-outline last:border-b-0 flex items-center justify-between gap-sm hover:bg-canvas cursor-pointer"
+              >
+                <div className="flex flex-col min-w-0">
+                  <span className="font-body text-body-md text-on-surface truncate">
+                    Area: {loc.label}
+                  </span>
+                  <span className="font-mono text-mono-sm text-ink-muted">
+                    Nearest corridor: {nearestRoad.roadName} ({loc.distKm} km)
+                  </span>
+                </div>
+                <span className="font-mono text-mono-sm text-cpcb-moderate shrink-0">SELECT →</span>
+              </button>
+            );
+          })}
 
           {matchingGrounds.length === 0 && matchingLocalities.length === 0 && (
             <div className="px-md py-sm font-mono text-mono-sm text-ink-muted">
-              No exact match. Try Lodhi, Nehru, Gurugram, Dwarka, Saket, Rohini, Noida, or "lat, lon".
+              No exact match. Try Outer Ring Road, DND, ITO, Mathura Road, Barapullah, Saket, or "lat, lon".
             </div>
           )}
         </div>

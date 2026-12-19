@@ -56,6 +56,9 @@ export interface GroundAssessment {
   verdict: string;
   flags: string[];
   advisory_note: string;
+  visibility?: number | null;
+  relative_humidity_2m?: number | null;
+  weather_code?: number | null;
   best_window?: WindowSlot | null;
   updated_at?: string;
 }
@@ -139,6 +142,9 @@ export interface WindowSlot {
   pm25: number | null;
   aqi: number | null;
   data_source_type: string;
+  visibility?: number | null;
+  relative_humidity_2m?: number | null;
+  weather_code?: number | null;
 }
 
 export interface WindowsResponse {

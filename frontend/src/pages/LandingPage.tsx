@@ -16,6 +16,12 @@ import ArchitectureSection from '../components/landing/ArchitectureSection';
 import CoreFeaturesSection from '../components/landing/CoreFeaturesSection';
 import { fetchGraph, fetchGrounds, fetchRecommend } from '../api/client';
 import { CPCB_BAND_STYLE } from '../data/fallbackData';
+import { getPersonaUiMeta, getRoadCorridor } from '../data/roadCorridors';
+import {
+  DELHI_CORRIDOR_SCOPE_NOTE,
+  ROAD_READINESS_HONESTY_NOTE,
+  evaluateRoadReadiness,
+} from '../utils/roadReadiness';
 import type { ConfidenceEdge, GroundAssessment, Persona, RankedCandidate } from '../types/hexair';
 
 interface LandingPageProps {
@@ -141,8 +147,17 @@ export default function LandingPage({
   }, [selectedGroundId, persona]);
 
   const active = grounds.find((g) => g.ground_id === selectedGroundId) || grounds[0];
+  const activeCorridor = active ? getRoadCorridor(active.ground_id, active.name) : null;
+  const activeReadiness = active
+    ? evaluateRoadReadiness({
+        exposureBand: active.exposure_band,
+        visibility: active.visibility,
+        relativeHumidity: active.relative_humidity_2m,
+        weatherCode: active.weather_code,
+        flags: active.flags,
+      })
+    : null;
   const bandMeta = CPCB_BAND_STYLE[active?.exposure_band || 'INSUFFICIENT_DATA'] || CPCB_BAND_STYLE.INSUFFICIENT_DATA;
-  const isElder = persona === 'elder';
 
   const scrollToSection = (id: string) => {
     document.getElementById(id)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
@@ -152,10 +167,8 @@ export default function LandingPage({
     onPersonaChange(nextPersona);
     setMapFlash(true);
     window.setTimeout(() => setMapFlash(false), 600);
-    const stamp =
-      nextPersona === 'cricket'
-        ? 'Updated hex view: Cricket 2h peak [t, t+1] · max 10.0 km'
-        : 'Updated hex view: Elder target hour · max 3.0 km';
+    const meta = getPersonaUiMeta(nextPersona);
+    const stamp = `Updated hex view: ${meta.shortLabel} · max ${meta.radiusLabel}`;
     setPersonaStatus(stamp);
     onNotify?.({
       id: `hero-persona-${Date.now()}`,
@@ -175,13 +188,13 @@ export default function LandingPage({
       if (graphRes) setEdges(graphRes.data.edges || []);
       if (recRes) setNextGround(recRes.data.recommendations?.[0] || null);
       const now = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
-      const msg = `✓ DONE · ${now} · Synced ${gRes.data.length} Delhi NCR grounds (${persona === 'elder' ? 'Elder Walk' : 'Cricket Team'})`;
+      const msg = `✓ DONE · ${now} · Synced ${gRes.data.length} Delhi road corridors (${getPersonaUiMeta(persona).label})`;
       setStatusNote({ tone: 'done', message: msg });
       setRefreshState('done');
       onNotify?.({ id: `hero-refresh-${Date.now()}`, tone: 'done', message: msg });
       window.setTimeout(() => setRefreshState('idle'), 2500);
     } catch (err) {
-      const msg = `✕ Failed to refresh ground telemetry: ${err instanceof Error ? err.message : 'unknown error'}`;
+      const msg = `✕ Failed to refresh corridor telemetry: ${err instanceof Error ? err.message : 'unknown error'}`;
       setStatusNote({ tone: 'error', message: msg });
       setRefreshState('error');
       onNotify?.({ id: `hero-err-${Date.now()}`, tone: 'error', message: msg });
@@ -213,14 +226,14 @@ export default function LandingPage({
             >
               <polygon points="12 2 21 7 21 17 12 22 3 17 3 7 12 2" />
             </svg>
-            <span className="font-headline text-headline-md tracking-tight text-on-surface">HEXAIR</span>
+            <span className="font-headline text-headline-md tracking-tight text-on-surface">HEXLANE</span>
           </button>
           <span className="inline-flex items-center gap-xs font-mono text-mono-sm tabular-nums text-ink-muted border border-outline px-xs py-xs bg-canvas">
             <span className="relative flex h-2 w-2">
               <span className="animate-beacon absolute inline-flex h-full w-full rounded-full bg-cpcb-good opacity-75" />
               <span className="relative inline-flex rounded-full h-2 w-2 bg-cpcb-good" />
             </span>
-            AWS · ap-south-1
+            DELHI WINTER ROAD ADVISOR · AWS: hexair
           </span>
         </div>
 
@@ -276,7 +289,7 @@ export default function LandingPage({
                 transition={{ duration: 0.35 }}
                 className="font-display text-display-lg text-on-surface tracking-tight text-balance"
               >
-                Winter ground exposure, mapped with honest uncertainty.
+                Can you take this road in Delhi winter fog &amp; pollution?
               </motion.h1>
               <motion.p
                 initial={{ opacity: 0, y: 10 }}
@@ -284,8 +297,11 @@ export default function LandingPage({
                 transition={{ duration: 0.35, delay: 0.08 }}
                 className="font-body text-title-sm text-ink-muted max-w-prose text-pretty"
               >
-                6 AWS Lambda microservices turning OpenAQ v3 &amp; CAMS ~45 km feeds into explainable outdoor guidance for older adults and cricket teams.
+                Combines live OpenAQ v3 + CAMS ~45 km pollution data with IMD visibility-based fog tiers across 12 Delhi road corridors — serverless on AWS.
               </motion.p>
+              <span className="font-mono text-mono-sm text-ink-muted">
+                {DELHI_CORRIDOR_SCOPE_NOTE}
+              </span>
             </div>
 
             <div className="lg:col-span-4 flex flex-col gap-sm lg:items-end">
@@ -312,7 +328,7 @@ export default function LandingPage({
                         />
                       )}
                       {selected && <span aria-hidden="true">●</span>}
-                      <span>{p === 'elder' ? 'Elder Walk' : 'Cricket Team'}</span>
+                      <span>{getPersonaUiMeta(p).label}</span>
                     </button>
                   );
                 })}
@@ -440,7 +456,7 @@ export default function LandingPage({
                   onSelectGround={onSelectGround}
                 />
 
-                {active && (
+                {active && activeCorridor && activeReadiness && (
                   <AnimatePresence mode="wait">
                     <motion.div
                       key={`${active.ground_id}-${persona}`}
@@ -448,44 +464,64 @@ export default function LandingPage({
                       animate={{ opacity: 1, y: 0 }}
                       exit={{ opacity: 0, y: -6 }}
                       transition={{ duration: 0.16 }}
-                      className="flex flex-col gap-md"
+                      className="flex flex-col gap-sm"
                     >
-                      <div className="flex flex-col gap-xs pb-sm border-b border-outline">
+                      <div className="flex flex-col gap-xs pb-xs border-b border-outline">
                         <div className="flex items-baseline justify-between gap-sm">
                           <h2 className="font-title text-title-sm text-on-surface">
-                            {active.name} · Res 8
+                            {activeCorridor.roadName}
                           </h2>
-                          <span className="font-mono text-mono-sm text-ink-muted">{active.provenance}</span>
+                          <span className="font-mono text-mono-sm text-ink-muted shrink-0">
+                            {activeCorridor.provenance}
+                          </span>
                         </div>
-                        <span className="font-mono text-mono-sm tabular-nums text-ink-muted">{active.h3_res8}</span>
+                        <span className="font-mono text-mono-sm tabular-nums text-ink-muted">
+                          {activeCorridor.corridorTag} · Res8 {active.h3_res8}
+                        </span>
                       </div>
 
+                      {/* Bold GO / CAUTION / DELAY / AVOID banner strip */}
+                      <div className={`border px-sm py-xs flex items-center justify-between gap-sm ${activeReadiness.bannerClasses}`}>
+                        <span className="font-label text-label-xs font-semibold">
+                          {activeReadiness.shortBadge} · {activeReadiness.label}
+                        </span>
+                        <span className="font-mono text-[11px] shrink-0">
+                          {getPersonaUiMeta(persona).shortLabel}
+                        </span>
+                      </div>
+
+                      {/* Two separate mini cells: POLLUTION | FOG */}
                       <div className="grid grid-cols-2 gap-sm">
                         <div className={`border border-outline border-l-4 ${bandMeta.borderLeftClass} bg-canvas px-sm py-xs flex flex-col gap-xs`}>
-                          <span className="font-mono text-mono-sm text-ink-muted">EXPOSURE</span>
+                          <span className="font-mono text-[11px] text-ink-muted">POLLUTION</span>
                           <span className={`font-label text-label-xs ${bandMeta.textClass}`}>{bandMeta.label}</span>
                         </div>
-                        <div className="border border-outline bg-canvas px-sm py-xs flex flex-col gap-xs">
-                          <span className="font-mono text-mono-sm text-ink-muted">CONFIDENCE</span>
-                          <span className="font-label text-label-xs text-on-surface">{active.confidence_tier}</span>
+                        <div className={`border border-outline border-l-4 ${activeReadiness.fog.borderLeftClass} bg-canvas px-sm py-xs flex flex-col gap-xs`}>
+                          <span className="font-mono text-[11px] text-ink-muted">FOG (IMD)</span>
+                          <span className={`font-label text-label-xs ${activeReadiness.fog.textClass}`}>
+                            {activeReadiness.fog.label}
+                            {activeReadiness.fog.visibilityM !== null ? ` · ${activeReadiness.fog.visibilityM}m` : ''}
+                          </span>
                         </div>
                       </div>
 
-                      <div className="flex flex-col gap-xs pt-xs border-t border-outline font-mono text-mono-sm tabular-nums">
-                        <span className="text-on-surface">
-                          {isElder ? 'Elder' : 'Cricket (2h peak)'}: <strong>{active.verdict}</strong>
-                        </span>
+                      {/* Independent Data Confidence + metrics */}
+                      <div className="flex items-center justify-between gap-sm pt-xs border-t border-outline font-mono text-mono-sm tabular-nums">
+                        <span className="text-on-surface font-semibold">CONFIDENCE: {active.confidence_tier}</span>
                         <span className="text-ink-muted">
                           PM2.5 {active.pm25 != null ? `${Math.round(active.pm25)} µg/m³` : 'N/A'} ·{' '}
                           {active.who_pm25_ratio != null ? `${active.who_pm25_ratio}× WHO` : 'WHO N/A'}
                         </span>
                       </div>
+                      <p className="font-mono text-[11px] text-ink-muted leading-snug">
+                        {ROAD_READINESS_HONESTY_NOTE}
+                      </p>
 
                       <Link
                         to="/advisor"
                         className="w-full inline-flex items-center justify-center px-md py-xs bg-primary text-on-primary rounded-sm font-label text-label-xs hover:opacity-90 transition-opacity duration-150"
                       >
-                        Inspect Full Advisor →
+                        Open Road Advisor →
                       </Link>
                     </motion.div>
                   </AnimatePresence>
@@ -520,7 +556,7 @@ export default function LandingPage({
             </div>
             <div className="p-lg flex flex-col gap-xs">
               <AnimatedCount target={12} />
-              <span className="text-ink-muted">Curated Grounds (SIMULATED_CURATED)</span>
+              <span className="text-ink-muted">Delhi Road Corridors (SIMULATED_CURATED)</span>
             </div>
             <div className="p-lg flex flex-col gap-xs">
               <AnimatedCount target={7} />
@@ -539,14 +575,14 @@ export default function LandingPage({
           <div className="bg-surface border border-outline p-xl flex flex-col gap-lg">
             <div className="flex flex-wrap items-center justify-between gap-lg">
               <p className="font-headline text-headline-md text-on-surface">
-                Inspect live exposure, check any city worldwide, or test the replay pipeline.
+                Check live Delhi road readiness, explore any city worldwide, or test the replay pipeline.
               </p>
               <div className="flex flex-wrap items-center gap-md">
                 <Link
                   to="/advisor"
                   className="inline-flex items-center justify-center px-lg py-sm bg-primary text-on-primary rounded-sm border border-primary font-label text-label-xs transition-all duration-150 hover:opacity-90"
                 >
-                  Enter Advisor →
+                  Enter Road Advisor →
                 </Link>
                 <Link
                   to="/explore"
@@ -579,7 +615,7 @@ export default function LandingPage({
       {/* 7. MINIMAL FOOTER */}
       <footer className="min-h-[48px] bg-surface px-xl py-md flex items-center">
         <p className="font-mono text-mono-sm tabular-nums text-ink-muted">
-          Decision-support prototype — not medical advice. Live data: OpenAQ v3 · Model forecasts: Open-Meteo.com (CC BY 4.0) &amp; Copernicus CAMS · Grounds: SIMULATED_CURATED · Distances: straight-line km.
+          Decision-support prototype — not medical, traffic-safety, or live navigation advice. Live AQI: OpenAQ v3 · Model AQ &amp; Visibility: Open-Meteo.com (CC BY 4.0) &amp; Copernicus CAMS · Corridors: SIMULATED_CURATED.
         </p>
       </footer>
     </div>

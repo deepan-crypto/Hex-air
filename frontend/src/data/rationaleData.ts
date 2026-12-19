@@ -93,9 +93,9 @@ export const ARCHITECTURE_NODES: ArchitectureNodeRationale[] = [
   {
     id: 'scorer',
     label: 'Scorer',
-    role: 'Computes Graph 1 confidence tiers, Elder/Cricket rule verdicts, 3D Pareto reroutes, and 24h scans.',
+    role: 'Computes Graph 1 confidence tiers, road-mode verdicts, 3D Pareto alternates, and 24h scans.',
     whyChosen: 'Separates domain scoring from cleaning so rule tweaks re-run over Silver without re-ingesting raw APIs.',
-    inputOutput: 'S3 silver/ + grounds.json -> S3 gold/{assessments,reroutes,windows,dq_scorecard}/ & snapshot/latest.json',
+    inputOutput: 'S3 silver/ + corridor centroids -> S3 gold/{assessments,reroutes,windows,dq_scorecard}/ & snapshot/latest.json',
     ifItFails: 'Previous DynamoDB SnapshotTable items remain intact serving users until a clean run succeeds.',
   },
   {
@@ -174,7 +174,7 @@ export const WHY_H3_RATIONALE = {
     ],
   },
   hexagon: {
-    title: 'Hexagon Grid (H3) — Why HexAir Uses It',
+    title: 'Hexagon Grid (H3) — Why HexLane Uses It',
     summary: '6 equidistant neighbors with 1 uniform centroid distance across ring-1, giving isotropic station catchments and clean parent/child roll-ups across resolutions.',
     points: [
       'Uniform distance from center to all 6 neighbors (zero diagonal corner distortion).',
@@ -191,7 +191,7 @@ export const SCALE_LADDER_RATIONALE = [
     areaKm2: 0.74,
     barColor: 'bg-[#1F7A5A]',
     highlight: false,
-    why: 'Matches park/ground scale (~531 m edge) so each Delhi NCR ground maps to a distinct crisp 3D hexagon without implying street-corner precision.',
+    why: 'Matches road-corridor segment scale (~531 m edge) so each Delhi NCR corridor maps to a distinct crisp 3D hexagon without implying street-corner precision.',
   },
   {
     id: 'res7',
@@ -200,7 +200,7 @@ export const SCALE_LADDER_RATIONALE = [
     areaKm2: 5.16,
     barColor: 'bg-[#B87A14]',
     highlight: false,
-    why: 'Groups nearby grounds and OpenAQ stations into local neighborhood bins (~1.41 km edge) for city-wide exposure context.',
+    why: 'Groups nearby corridors and OpenAQ stations into local neighborhood bins (~1.41 km edge) for city-wide exposure context.',
   },
   {
     id: 'cams',
@@ -234,9 +234,9 @@ export const FEATURE_RATIONALES: Record<string, { title: string; why: string; gu
     guardrail: 'Emits CPCB_NAQI_STATION_BASED, CPCB_BREAKPOINT_MODEL_ESTIMATE, or HOURLY_PM25_PROXY + INSUFFICIENT_FOR_NAQI.',
   },
   f3: {
-    title: '03 · Elder vs. Cricket Rule Engine',
-    why: 'Arbitrary decimal weights hide clinical/operational trade-offs. Published CPCB bands + MoHFW advisories + explicit amenity/weather chips keep every verdict auditable.',
-    guardrail: 'Cricket evaluates the worst peak across the full 2-hour [t, t+1] exertion window plus pitch/lighting checks.',
+    title: '03 · Walk / 2-Wheeler vs. Car / Highway (2h) Engine',
+    why: 'Arbitrary decimal weights hide visibility and exertion trade-offs. Published CPCB bands + IMD fog visibility + explicit road/weather chips keep every verdict auditable.',
+    guardrail: 'Car / Highway (2h) evaluates the worst peak across the full 2-hour [t, t+1] travel window plus lighting and fog checks.',
   },
   f4: {
     title: '04 · Quarantine & Idempotent Replay',
@@ -245,8 +245,8 @@ export const FEATURE_RATIONALES: Record<string, { title: string; why: string; gu
   },
   f5: {
     title: '05 · 3D Pareto Ranking + Confidence Guard (No Dijkstra)',
-    why: 'Across 12 grounds, road-graph Dijkstra adds complexity without road turn costs. 3D Pareto over (band, confidence, straight_line_km) + 7-key tie-breaker is deterministic.',
-    guardrail: 'LOW-confidence candidates go to low_confidence_fallbacks[] so modeled cells never beat station-backed grounds.',
+    why: 'Across 12 Delhi road corridors, road-graph Dijkstra adds complexity without live turn costs. 3D Pareto over (band, confidence, straight_line_km) + 7-key tie-breaker is deterministic.',
+    guardrail: 'LOW-confidence candidates go to low_confidence_fallbacks[] so modeled cells never beat station-backed corridors.',
   },
   f6: {
     title: '06 · Allow-Listed Athena SQL Proof',
