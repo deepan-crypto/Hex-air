@@ -188,3 +188,74 @@ export interface AthenaSqlResponse {
   rows: Record<string, string | null>[];
   error?: string;
 }
+
+export interface CitySearchResult {
+  name: string;
+  admin1?: string | null;
+  country?: string | null;
+  country_code?: string | null;
+  lat: number;
+  lon: number;
+  timezone: string;
+  elevation?: number | null;
+}
+
+export interface ExploreStation {
+  name: string;
+  station_id: string;
+  d_km: number;
+  age_hr: number | null;
+  pm25: number | null;
+  last_updated_utc: string | null;
+  unit: string;
+}
+
+export interface ExploreResponse {
+  lookup_mode: 'CITY_POINT_LOOKUP' | string;
+  amenities_status: 'NO_CURATED_AMENITIES' | string;
+  location: {
+    name: string;
+    admin1?: string | null;
+    country?: string | null;
+    lat: number;
+    lon: number;
+    timezone: string;
+    h3_res8: string;
+    h3_res7: string;
+    h3_res4_parent: string;
+    res4_role: string;
+    cams_grid_bounds: [number, number, number, number];
+  };
+  summary: {
+    exposure_band: ExposureBand | null;
+    confidence_tier: ConfidenceTier;
+    confidence_reason: string;
+    metric_basis: MetricBasis;
+    data_source_type: string;
+    source_resolution_km: number;
+    who_pm25_ratio: number | null;
+    pm25: number | null;
+    pm10: number | null;
+    no2: number | null;
+    so2: number | null;
+    co_mg_m3: number | null;
+    o3: number | null;
+    openaq_status: string;
+  };
+  weather: {
+    temperature_2m: number | null;
+    relative_humidity_2m: number | null;
+    wind_speed_10m: number | null;
+    visibility: number | null;
+    weather_code: number | null;
+  };
+  personas: {
+    elder: { verdict: string; flags: string[] };
+    cricket: { verdict: string; peak_band_2h: ExposureBand | null; flags: string[] };
+  };
+  stations: ExploreStation[];
+  windows: WindowSlot[];
+  best_window: WindowSlot | null;
+  attribution: string;
+  disclaimer: string;
+}

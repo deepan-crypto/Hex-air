@@ -8,6 +8,8 @@ import {
 } from '../data/fallbackData';
 import type {
   AthenaSqlResponse,
+  CitySearchResult,
+  ExploreResponse,
   GraphResponse,
   GroundAssessment,
   Persona,
@@ -283,4 +285,37 @@ export async function runPresetSql(queryId: SqlQueryId): Promise<ApiResult<Athen
       error: API_BASE ? String(err instanceof Error ? err.message : err) : undefined,
     };
   }
+}
+
+export async function searchCities(q: string): Promise<CitySearchResult[]> {
+  const resp = await fetchJson<{ results: CitySearchResult[] }>(
+    `/cities/search?q=${encodeURIComponent(q.trim())}`,
+  );
+  return resp.results || [];
+}
+
+export interface ExploreLookupParams {
+  city?: string;
+  lat?: number;
+  lon?: number;
+  label?: string;
+  admin1?: string | null;
+  country?: string | null;
+  timezone?: string;
+  persona: Persona;
+}
+
+export async function fetchExploreCity(params: ExploreLookupParams): Promise<ExploreResponse> {
+  const qs = new URLSearchParams({ persona: params.persona });
+  if (params.lat !== undefined && params.lon !== undefined) {
+    qs.set('lat', String(params.lat));
+    qs.set('lon', String(params.lon));
+    if (params.label) qs.set('label', params.label);
+    if (params.admin1) qs.set('admin1', params.admin1);
+    if (params.country) qs.set('country', params.country);
+    if (params.timezone) qs.set('timezone', params.timezone);
+  } else if (params.city) {
+    qs.set('city', params.city.trim());
+  }
+  return fetchJson<ExploreResponse>(`/explore?${qs.toString()}`);
 }

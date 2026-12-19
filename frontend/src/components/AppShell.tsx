@@ -10,6 +10,7 @@ interface AppShellProps {
 
 const NAV_ITEMS = [
   { to: '/advisor', label: 'Advisor' },
+  { to: '/explore', label: 'Explore City' },
   { to: '/map', label: 'Map & Graph' },
   { to: '/pipeline', label: 'Pipeline' },
 ];

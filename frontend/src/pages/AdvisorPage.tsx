@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { AnimatePresence, motion } from 'motion/react';
 import {
   Bar,
@@ -12,6 +13,7 @@ import {
   YAxis,
 } from 'recharts';
 import AreaSearchInput from '../components/AreaSearchInput';
+import CityLookupBox, { type CitySelectionPayload } from '../components/CityLookupBox';
 import {
   ActionButton,
   IndeterminateBar,
@@ -59,6 +61,23 @@ export default function AdvisorPage({
   const [refreshState, setRefreshState] = useState<ActionState>('idle');
   const [statusNote, setStatusNote] = useState<{ tone: 'done' | 'error' | 'info'; message: string } | null>(null);
   const [showParetoWhy, setShowParetoWhy] = useState<boolean>(false);
+  const navigate = useNavigate();
+
+  const handleExploreCity = useCallback(
+    (payload: CitySelectionPayload) => {
+      const qs = new URLSearchParams({ city: payload.city });
+      if (payload.lat !== undefined && payload.lon !== undefined) {
+        qs.set('lat', String(payload.lat));
+        qs.set('lon', String(payload.lon));
+      }
+      if (payload.label) qs.set('label', payload.label);
+      if (payload.admin1) qs.set('admin1', payload.admin1);
+      if (payload.country) qs.set('country', payload.country);
+      if (payload.timezone) qs.set('timezone', payload.timezone);
+      navigate(`/explore?${qs.toString()}`);
+    },
+    [navigate],
+  );
 
   const isElder = persona === 'elder';
   const maxKm = isElder ? 3.0 : 10.0;
@@ -189,6 +208,25 @@ export default function AdvisorPage({
   return (
     <div className="flex-1 flex flex-col">
       <IndeterminateBar active={refreshState === 'running'} />
+      {/* 1. CHECK ANY CITY WORKSPACE BAR */}
+      <section
+        aria-label="Check any city workspace bar"
+        className="bg-canvas border-b border-outline px-xl py-md flex flex-col lg:flex-row lg:items-end justify-between gap-md"
+      >
+        <div className="flex-1 max-w-3xl">
+          <CityLookupBox compact onSelectCity={handleExploreCity} />
+        </div>
+        <div className="flex items-center gap-sm shrink-0">
+          <button
+            type="button"
+            onClick={() => document.getElementById('area-search-input')?.focus()}
+            className="px-sm py-1 bg-surface border border-primary rounded-sm font-mono text-mono-sm text-on-surface hover:bg-surface-subtle cursor-pointer"
+          >
+            ● Delhi NCR Grounds (12 Curated)
+          </button>
+        </div>
+      </section>
+
       {/* 2. SUB-HEADER / GROUND SELECTOR STRIP */}
       <section
         aria-label="Selected ground and provenance"

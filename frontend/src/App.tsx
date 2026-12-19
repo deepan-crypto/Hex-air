@@ -5,6 +5,7 @@ import AppShell from './components/AppShell';
 import { FloatingToastBar, type ToastNotice } from './components/ui/ActionFeedback';
 import LandingPage from './pages/LandingPage';
 import AdvisorPage from './pages/AdvisorPage';
+import ExplorePage from './pages/ExplorePage';
 import MapPage from './pages/MapPage';
 import PipelinePage from './pages/PipelinePage';
 import type { Persona } from './types/hexair';
@@ -60,6 +61,14 @@ export default function App() {
                   onOfflineChange={noopOffline}
                   onNotify={handleNotify}
                 />
+              </AppShell>
+            }
+          />
+          <Route
+            path="/explore"
+            element={
+              <AppShell persona={persona} onPersonaChange={setPersona}>
+                <ExplorePage persona={persona} onNotify={handleNotify} />
               </AppShell>
             }
           />

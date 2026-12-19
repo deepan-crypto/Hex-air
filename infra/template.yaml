@@ -579,6 +579,8 @@ Resources:
           GLUE_DATABASE: !Ref HexAirGlueDatabase
           ATHENA_WORKGROUP: !Ref HexAirAthenaWorkgroup
           DLQ_URL: !Ref IngestDLQ
+          OPENAQ_API_KEY: !Ref OpenAqApiKey
+          OPENAQ_API_KEY_BACKUP: !Ref OpenAqApiKeyBackup
       Policies:
         - Statement:
             - Effect: Allow
@@ -676,6 +678,18 @@ Resources:
           Properties:
             ApiId: !Ref HexAirHttpApi
             Path: /pipeline/sql/{query_id}
+            Method: GET
+        GetCitiesSearch:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref HexAirHttpApi
+            Path: /cities/search
+            Method: GET
+        GetExplore:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref HexAirHttpApi
+            Path: /explore
             Method: GET
 
 Outputs:

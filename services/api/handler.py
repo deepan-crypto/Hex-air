@@ -12,6 +12,7 @@ from typing import Any
 
 import boto3
 
+from shared.city_explore import explore_city_point, search_cities
 from shared.confidence_ranker import rank_candidates
 from shared.models import DEFAULT_MAX_KM, Persona
 
@@ -324,5 +325,63 @@ def lambda_handler(event: dict[str, Any], context: Any) -> dict[str, Any]:
         result = _run_athena_query(query_id)
         code = 200 if result["status"] == "SUCCEEDED" else 500
         return _response(code, result)
+
+    # 9. GET /cities/search?q=<name>
+    if method == "GET" and path == "/cities/search":
+        q = str(query.get("q") or "").strip()
+        if len(q) < 2:
+            return _response(400, {"error": "Query parameter 'q' must be at least 2 characters."})
+        try:
+            results = search_cities(q, count=5)
+            return _response(200, {"results": results})
+        except Exception as exc:
+            return _response(502, {"error": f"City geocoding lookup failed: {exc}"})
+
+    # 10. GET /explore?city=<name>&persona=elder|cricket[&lat=...&lon=...&label=...]
+    if method == "GET" and path == "/explore":
+        city = query.get("city")
+        label = query.get("label")
+        admin1 = query.get("admin1")
+        country = query.get("country")
+        tz_name = query.get("timezone")
+        persona = str(query.get("persona") or Persona.ELDER.value).strip().lower()
+        if persona not in (Persona.ELDER.value, Persona.CRICKET.value):
+            return _response(400, {"error": "persona must be 'elder' or 'cricket'"})
+
+        lat_val: float | None = None
+        lon_val: float | None = None
+        lat_raw = query.get("lat")
+        lon_raw = query.get("lon")
+        if lat_raw is not None or lon_raw is not None:
+            if lat_raw is None or lon_raw is None:
+                return _response(400, {"error": "Both lat and lon must be provided together."})
+            try:
+                lat_val = float(lat_raw)
+                lon_val = float(lon_raw)
+            except (TypeError, ValueError):
+                return _response(400, {"error": "lat and lon must be valid numbers."})
+            if not (-90.0 <= lat_val <= 90.0) or not (-180.0 <= lon_val <= 180.0):
+                return _response(400, {"error": "lat must be in [-90, 90] and lon in [-180, 180]."})
+        elif not city or not str(city).strip():
+            return _response(400, {"error": "city query parameter (or lat/lon) is required."})
+
+        try:
+            payload = explore_city_point(
+                city=str(city).strip() if city else None,
+                persona=persona,
+                lat=lat_val,
+                lon=lon_val,
+                label=str(label).strip() if label else None,
+                admin1=str(admin1).strip() if admin1 else None,
+                country=str(country).strip() if country else None,
+                tz_name=str(tz_name).strip() if tz_name else None,
+            )
+            return _response(200, payload)
+        except LookupError as exc:
+            return _response(404, {"error": str(exc)})
+        except ValueError as exc:
+            return _response(400, {"error": str(exc)})
+        except Exception as exc:
+            return _response(502, {"error": f"Live air-quality lookup failed: {exc}"})
 
     return _response(404, {"error": f"Route not found: {method} {path}"})

@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { AnimatePresence, motion } from 'motion/react';
 import AreaSearchInput from '../components/AreaSearchInput';
+import CityLookupBox, { type CitySelectionPayload } from '../components/CityLookupBox';
 import HexMapCanvas, { type BasemapMode } from '../components/HexMapCanvas';
 import {
   ActionButton,
@@ -83,6 +84,23 @@ export default function LandingPage({
   const [personaStatus, setPersonaStatus] = useState<string | null>(null);
   const [mapFlash, setMapFlash] = useState(false);
   const [statusNote, setStatusNote] = useState<{ tone: 'done' | 'error' | 'info'; message: string } | null>(null);
+  const navigate = useNavigate();
+
+  const handleCitySelect = useCallback(
+    (payload: CitySelectionPayload) => {
+      const qs = new URLSearchParams({ city: payload.city });
+      if (payload.lat !== undefined && payload.lon !== undefined) {
+        qs.set('lat', String(payload.lat));
+        qs.set('lon', String(payload.lon));
+      }
+      if (payload.label) qs.set('label', payload.label);
+      if (payload.admin1) qs.set('admin1', payload.admin1);
+      if (payload.country) qs.set('country', payload.country);
+      if (payload.timezone) qs.set('timezone', payload.timezone);
+      navigate(`/explore?${qs.toString()}`);
+    },
+    [navigate],
+  );
 
   const loadGrounds = useCallback(
     async (targetPersona: Persona) => {
@@ -513,34 +531,46 @@ export default function LandingPage({
               <span className="text-ink-muted">Preset Athena Queries</span>
             </div>
             <div className="p-lg flex flex-col gap-xs">
-              <AnimatedCount target={18} suffix="/18" />
+              <AnimatedCount target={22} suffix="/22" />
               <span className="text-ink-muted">Local Tests</span>
             </div>
           </div>
 
-          <div className="bg-surface border border-outline p-xl flex flex-wrap items-center justify-between gap-lg">
-            <p className="font-headline text-headline-md text-on-surface">
-              Inspect live exposure or test the replay pipeline.
-            </p>
-            <div className="flex flex-wrap items-center gap-md">
-              <Link
-                to="/advisor"
-                className="inline-flex items-center justify-center px-lg py-sm bg-primary text-on-primary rounded-sm border border-primary font-label text-label-xs transition-all duration-150 hover:opacity-90"
-              >
-                Enter Advisor →
-              </Link>
-              <Link
-                to="/map"
-                className="inline-flex items-center justify-center px-lg py-sm bg-surface text-on-surface rounded-sm border border-outline font-label text-label-xs transition-colors duration-150 hover:bg-surface-subtle"
-              >
-                Open Map &amp; Graph
-              </Link>
-              <Link
-                to="/pipeline"
-                className="inline-flex items-center justify-center px-lg py-sm bg-surface text-on-surface rounded-sm border border-outline font-label text-label-xs transition-colors duration-150 hover:bg-surface-subtle"
-              >
-                Open Pipeline Control
-              </Link>
+          <div className="bg-surface border border-outline p-xl flex flex-col gap-lg">
+            <div className="flex flex-wrap items-center justify-between gap-lg">
+              <p className="font-headline text-headline-md text-on-surface">
+                Inspect live exposure, check any city worldwide, or test the replay pipeline.
+              </p>
+              <div className="flex flex-wrap items-center gap-md">
+                <Link
+                  to="/advisor"
+                  className="inline-flex items-center justify-center px-lg py-sm bg-primary text-on-primary rounded-sm border border-primary font-label text-label-xs transition-all duration-150 hover:opacity-90"
+                >
+                  Enter Advisor →
+                </Link>
+                <Link
+                  to="/explore"
+                  className="inline-flex items-center justify-center px-lg py-sm bg-surface text-on-surface rounded-sm border border-outline font-label text-label-xs transition-colors duration-150 hover:bg-surface-subtle"
+                >
+                  Explore Any City
+                </Link>
+                <Link
+                  to="/map"
+                  className="inline-flex items-center justify-center px-lg py-sm bg-surface text-on-surface rounded-sm border border-outline font-label text-label-xs transition-colors duration-150 hover:bg-surface-subtle"
+                >
+                  Open Map &amp; Graph
+                </Link>
+                <Link
+                  to="/pipeline"
+                  className="inline-flex items-center justify-center px-lg py-sm bg-surface text-on-surface rounded-sm border border-outline font-label text-label-xs transition-colors duration-150 hover:bg-surface-subtle"
+                >
+                  Open Pipeline Control
+                </Link>
+              </div>
+            </div>
+
+            <div className="pt-lg border-t border-outline">
+              <CityLookupBox compact onSelectCity={handleCitySelect} />
             </div>
           </div>
         </section>
