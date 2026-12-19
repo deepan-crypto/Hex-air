@@ -19,48 +19,55 @@ export default function App() {
 
   return (
     <BrowserRouter>
-      <AppShell persona={persona} onPersonaChange={setPersona}>
-        <Routes>
-          <Route
-            path="/"
-            element={
-              <LandingPage
-                persona={persona}
-                selectedGroundId={selectedGroundId}
-                onSelectGround={setSelectedGroundId}
-                onOfflineChange={noopOffline}
-              />
-            }
-          />
-          <Route
-            path="/advisor"
-            element={
+      <Routes>
+        <Route
+          path="/"
+          element={
+            <LandingPage
+              persona={persona}
+              onPersonaChange={setPersona}
+              selectedGroundId={selectedGroundId}
+              onSelectGround={setSelectedGroundId}
+              onOfflineChange={noopOffline}
+            />
+          }
+        />
+        <Route
+          path="/advisor"
+          element={
+            <AppShell persona={persona} onPersonaChange={setPersona}>
               <AdvisorPage
                 persona={persona}
                 selectedGroundId={selectedGroundId}
                 onSelectGround={setSelectedGroundId}
                 onOfflineChange={noopOffline}
               />
-            }
-          />
-          <Route
-            path="/map"
-            element={
+            </AppShell>
+          }
+        />
+        <Route
+          path="/map"
+          element={
+            <AppShell persona={persona} onPersonaChange={setPersona}>
               <MapPage
                 persona={persona}
                 selectedGroundId={selectedGroundId}
                 onSelectGround={setSelectedGroundId}
                 onOfflineChange={noopOffline}
               />
-            }
-          />
-          <Route
-            path="/pipeline"
-            element={<PipelinePage onOfflineChange={noopOffline} />}
-          />
-          <Route path="*" element={<Navigate to="/" replace />} />
-        </Routes>
-      </AppShell>
+            </AppShell>
+          }
+        />
+        <Route
+          path="/pipeline"
+          element={
+            <AppShell persona={persona} onPersonaChange={setPersona}>
+              <PipelinePage onOfflineChange={noopOffline} />
+            </AppShell>
+          }
+        />
+        <Route path="*" element={<Navigate to="/" replace />} />
+      </Routes>
     </BrowserRouter>
   );
 }

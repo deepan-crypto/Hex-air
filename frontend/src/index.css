@@ -153,8 +153,34 @@
   }
 }
 
+@keyframes dashFlow {
+  to {
+    stroke-dashoffset: -36;
+  }
+}
+
+@keyframes hexBreath {
+  0%, 100% {
+    transform: scale(1);
+    opacity: 0.9;
+  }
+  50% {
+    transform: scale(1.045);
+    opacity: 1;
+  }
+}
+
+@keyframes scanBeam {
+  0% {
+    transform: translateX(-100%);
+  }
+  100% {
+    transform: translateX(250%);
+  }
+}
+
 .animate-fade-in-up {
-  animation: fadeSlideUp 260ms cubic-bezier(0.16, 1, 0.3, 1) both;
+  animation: fadeSlideUp 320ms cubic-bezier(0.16, 1, 0.3, 1) both;
 }
 
 .animate-beacon {
@@ -165,21 +191,41 @@
   animation: flowPulse 1.6s ease-in-out infinite;
 }
 
+.animate-dash-flow {
+  stroke-dasharray: 6 6;
+  animation: dashFlow 1.4s linear infinite;
+}
+
+.animate-hex-breath {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: hexBreath 3.2s ease-in-out infinite;
+}
+
 .animate-shimmer {
-  background: linear-gradient(90deg, transparent 0%, rgba(56, 189, 248, 0.16) 50%, transparent 100%);
+  background: linear-gradient(90deg, transparent 0%, rgba(15, 23, 42, 0.08) 50%, transparent 100%);
   background-size: 200% 100%;
   animation: shimmerSweep 1.3s linear infinite;
 }
 
-/* Subtle telemetry gradients */
-.bg-hero-gradient {
-  background-image: linear-gradient(135deg, rgba(31, 122, 90, 0.06) 0%, rgba(14, 165, 233, 0.05) 50%, rgba(142, 47, 59, 0.06) 100%);
+.animate-scan-beam {
+  animation: scanBeam 3.6s ease-in-out infinite;
 }
 
-:root[data-theme="dark"] .bg-hero-gradient {
-  background-image: linear-gradient(135deg, rgba(56, 189, 248, 0.09) 0%, rgba(30, 41, 59, 0.35) 55%, rgba(142, 47, 59, 0.14) 100%);
+/* Slate-themed telemetry gradients */
+.bg-hero-gradient {
+  background-image: linear-gradient(135deg, rgba(15, 23, 42, 0.03) 0%, rgba(56, 189, 248, 0.06) 52%, rgba(31, 122, 90, 0.05) 100%);
 }
 
 .bg-pipeline-gradient {
-  background-image: linear-gradient(90deg, rgba(56, 189, 248, 0.08) 0%, rgba(31, 122, 90, 0.08) 50%, rgba(184, 122, 20, 0.08) 100%);
+  background-image: linear-gradient(90deg, rgba(15, 23, 42, 0.04) 0%, rgba(56, 189, 248, 0.07) 50%, rgba(31, 122, 90, 0.05) 100%);
+}
+
+.feature-card-hover {
+  transition: transform 200ms cubic-bezier(0.16, 1, 0.3, 1), background-color 200ms ease, box-shadow 200ms ease;
+}
+
+.feature-card-hover:hover {
+  background-color: var(--color-surface-subtle);
+  transform: translateY(-2px);
 }
