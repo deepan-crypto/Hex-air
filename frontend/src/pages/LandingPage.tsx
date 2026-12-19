@@ -1,8 +1,15 @@
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { AnimatePresence, motion } from 'motion/react';
 import AreaSearchInput from '../components/AreaSearchInput';
 import HexMapCanvas, { type BasemapMode } from '../components/HexMapCanvas';
+import {
+  ActionButton,
+  IndeterminateBar,
+  StatusBanner,
+  type ActionState,
+  type ToastNotice,
+} from '../components/ui/ActionFeedback';
 import WhyH3Section from '../components/landing/WhyH3Section';
 import ArchitectureSection from '../components/landing/ArchitectureSection';
 import CoreFeaturesSection from '../components/landing/CoreFeaturesSection';
@@ -16,6 +23,7 @@ interface LandingPageProps {
   selectedGroundId: string;
   onSelectGround: (groundId: string) => void;
   onOfflineChange: (offline: boolean) => void;
+  onNotify?: (notice: ToastNotice) => void;
 }
 
 function AnimatedCount({ target, suffix = '' }: { target: number; suffix?: string }) {
@@ -62,6 +70,7 @@ export default function LandingPage({
   selectedGroundId,
   onSelectGround,
   onOfflineChange,
+  onNotify,
 }: LandingPageProps) {
   const [grounds, setGrounds] = useState<GroundAssessment[]>([]);
   const [edges, setEdges] = useState<ConfidenceEdge[]>([]);
@@ -70,6 +79,20 @@ export default function LandingPage({
   const [showRes7, setShowRes7] = useState(true);
   const [showCamsRect, setShowCamsRect] = useState(true);
   const [showRes4, setShowRes4] = useState(false);
+  const [refreshState, setRefreshState] = useState<ActionState>('idle');
+  const [personaStatus, setPersonaStatus] = useState<string | null>(null);
+  const [mapFlash, setMapFlash] = useState(false);
+  const [statusNote, setStatusNote] = useState<{ tone: 'done' | 'error' | 'info'; message: string } | null>(null);
+
+  const loadGrounds = useCallback(
+    async (targetPersona: Persona) => {
+      const res = await fetchGrounds(targetPersona);
+      setGrounds(res.data);
+      onOfflineChange(res.offline);
+      return res;
+    },
+    [onOfflineChange],
+  );
 
   useEffect(() => {
     let cancelled = false;
@@ -107,16 +130,53 @@ export default function LandingPage({
     document.getElementById(id)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
   };
 
+  const handlePersonaToggle = (nextPersona: Persona) => {
+    onPersonaChange(nextPersona);
+    setMapFlash(true);
+    window.setTimeout(() => setMapFlash(false), 600);
+    const stamp =
+      nextPersona === 'cricket'
+        ? 'Updated hex view: Cricket 2h peak [t, t+1] · max 10.0 km'
+        : 'Updated hex view: Elder target hour · max 3.0 km';
+    setPersonaStatus(stamp);
+    onNotify?.({
+      id: `hero-persona-${Date.now()}`,
+      tone: 'done',
+      message: stamp,
+    });
+  };
+
+  const handleRefreshTelemetry = async () => {
+    setRefreshState('running');
+    try {
+      const [gRes, graphRes, recRes] = await Promise.all([
+        loadGrounds(persona),
+        selectedGroundId ? fetchGraph(selectedGroundId) : Promise.resolve(null),
+        selectedGroundId ? fetchRecommend(selectedGroundId, persona) : Promise.resolve(null),
+      ]);
+      if (graphRes) setEdges(graphRes.data.edges || []);
+      if (recRes) setNextGround(recRes.data.recommendations?.[0] || null);
+      const now = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+      const msg = `✓ DONE · ${now} · Synced ${gRes.data.length} Delhi NCR grounds (${persona === 'elder' ? 'Elder Walk' : 'Cricket Team'})`;
+      setStatusNote({ tone: 'done', message: msg });
+      setRefreshState('done');
+      onNotify?.({ id: `hero-refresh-${Date.now()}`, tone: 'done', message: msg });
+      window.setTimeout(() => setRefreshState('idle'), 2500);
+    } catch (err) {
+      const msg = `✕ Failed to refresh ground telemetry: ${err instanceof Error ? err.message : 'unknown error'}`;
+      setStatusNote({ tone: 'error', message: msg });
+      setRefreshState('error');
+      onNotify?.({ id: `hero-err-${Date.now()}`, tone: 'error', message: msg });
+    }
+  };
+
   return (
     <div className="min-h-screen flex flex-col max-w-[1440px] mx-auto bg-surface border-x border-outline">
-      {/* Top 2px slate telemetry accent bar */}
-      <div
-        className="h-[2px] w-full bg-gradient-to-r from-[#0F172A] via-[#38BDF8] to-[#1F7A5A]"
-        aria-hidden="true"
-      />
+      {/* Top 2px Swiss structural hairline */}
+      <div className="h-[2px] w-full bg-primary" aria-hidden="true" />
 
       {/* 1. STICKY TOP BAR (56px min-height, white, 1px bottom border) */}
-      <header className="sticky top-0 z-30 min-h-[56px] bg-surface/95 backdrop-blur-xs border-b border-outline px-xl flex flex-wrap items-center justify-between gap-lg">
+      <header className="sticky top-0 z-30 min-h-[56px] bg-surface border-b border-outline px-xl flex flex-wrap items-center justify-between gap-lg">
         <div className="flex items-center gap-md">
           <button
             type="button"
@@ -179,7 +239,7 @@ export default function LandingPage({
           </Link>
           <Link
             to="/advisor"
-            className="inline-flex items-center justify-center px-md py-xs bg-gradient-to-r from-[#0F172A] to-[#1E3A5F] text-white rounded-sm border border-primary font-label text-label-xs hover:opacity-95 transition-all duration-150 hover:-translate-y-0.5"
+            className="inline-flex items-center justify-center px-md py-xs bg-primary text-on-primary rounded-sm border border-primary font-label text-label-xs hover:opacity-90 transition-all duration-150"
           >
             Enter App →
           </Link>
@@ -189,7 +249,8 @@ export default function LandingPage({
       <main id="top" className="flex-1 flex flex-col">
         {/* 2. HERO SECTION (Fits interactive 3D map preview above fold at 1440x900) */}
         <section aria-label="Hero and interactive map preview" className="border-b border-outline">
-          <div className="px-xl py-lg bg-hero-gradient border-b border-outline grid grid-cols-1 lg:grid-cols-12 gap-lg items-end">
+          <IndeterminateBar active={refreshState === 'running'} />
+          <div className="px-xl py-lg bg-surface border-b border-outline grid grid-cols-1 lg:grid-cols-12 gap-lg items-end">
             <div className="lg:col-span-8 flex flex-col gap-sm">
               <motion.h1
                 initial={{ opacity: 0, y: 12 }}
@@ -220,8 +281,8 @@ export default function LandingPage({
                       id={`hero-${p}`}
                       type="button"
                       aria-pressed={selected}
-                      onClick={() => onPersonaChange(p)}
-                      className={`relative z-10 px-md py-xs font-label text-label-xs transition-colors duration-150 cursor-pointer ${
+                      onClick={() => handlePersonaToggle(p)}
+                      className={`relative z-10 px-md py-xs font-label text-label-xs transition-colors duration-150 cursor-pointer inline-flex items-center gap-xs ${
                         selected ? 'text-on-primary' : 'text-on-surface hover:text-ink-muted'
                       }`}
                     >
@@ -232,32 +293,58 @@ export default function LandingPage({
                           className="absolute inset-0 bg-primary rounded-sm -z-10"
                         />
                       )}
-                      {p === 'elder' ? 'Elder Walk' : 'Cricket Team'}
+                      {selected && <span aria-hidden="true">●</span>}
+                      <span>{p === 'elder' ? 'Elder Walk' : 'Cricket Team'}</span>
                     </button>
                   );
                 })}
               </div>
 
               <div className="flex flex-wrap items-center gap-sm">
+                <ActionButton
+                  id="hero-refresh-btn"
+                  state={refreshState}
+                  idleLabel="Refresh Data"
+                  runningLabel="Refreshing…"
+                  doneLabel="✓ Synced"
+                  errorLabel="✕ Failed"
+                  variant="secondary"
+                  onClick={handleRefreshTelemetry}
+                />
                 <Link
                   to="/advisor"
-                  className="inline-flex items-center justify-center px-md py-sm bg-gradient-to-r from-[#0F172A] to-[#1F7A5A] text-white rounded-sm border border-primary font-label text-label-xs transition-all duration-150 hover:opacity-95 hover:-translate-y-0.5"
+                  className="inline-flex items-center justify-center px-md py-xs bg-primary text-on-primary rounded-sm border border-primary font-label text-label-xs transition-all duration-150 hover:opacity-90"
                 >
                   Enter App →
                 </Link>
                 <Link
                   to="/pipeline"
-                  className="inline-flex items-center justify-center px-md py-sm bg-surface text-on-surface rounded-sm border border-outline font-label text-label-xs transition-colors duration-150 hover:bg-surface-subtle"
+                  className="inline-flex items-center justify-center px-md py-xs bg-surface text-on-surface rounded-sm border border-outline font-label text-label-xs transition-colors duration-150 hover:bg-surface-subtle"
                 >
                   View Live Pipeline
                 </Link>
               </div>
+              {personaStatus && (
+                <span className="font-mono text-mono-sm text-[#14553E] bg-[#EAF4EF] border border-[#1F7A5A] px-sm py-0.5 rounded-sm">
+                  {personaStatus}
+                </span>
+              )}
             </div>
           </div>
 
+          {statusNote && (
+            <div className="px-xl pt-md bg-canvas">
+              <StatusBanner tone={statusNote.tone} message={statusNote.message} />
+            </div>
+          )}
+
           {/* Full-Width Framed Interactive 3D Map Viewport */}
           <div className="px-xl py-lg bg-canvas">
-            <div className="relative h-[520px] bg-map-canvas border border-outline rounded-none overflow-hidden">
+            <div
+              className={`relative h-[520px] bg-map-canvas rounded-none overflow-hidden transition-all duration-200 ${
+                mapFlash ? 'border-2 border-[#1F7A5A]' : 'border border-outline'
+              }`}
+            >
               <HexMapCanvas
                 grounds={grounds}
                 selectedGroundId={selectedGroundId}
@@ -277,7 +364,7 @@ export default function LandingPage({
               />
 
               {/* Top-left Map Controls */}
-              <div className="absolute top-lg left-lg z-10 bg-surface/95 backdrop-blur-xs border border-outline p-md flex flex-col gap-xs shadow-sm">
+              <div className="absolute top-lg left-lg z-10 bg-surface border border-outline p-md flex flex-col gap-xs shadow-sm">
                 <div className="flex items-center justify-between gap-md">
                   <span className="font-label text-label-xs uppercase text-ink-muted">MAP LAYERS</span>
                   <div className="inline-flex border border-outline rounded-sm overflow-hidden">
@@ -301,39 +388,33 @@ export default function LandingPage({
                     </button>
                   </div>
                 </div>
-                <label className="inline-flex items-center gap-sm font-mono text-mono-sm text-on-surface cursor-pointer">
-                  <input
-                    type="checkbox"
-                    checked={showRes7}
-                    onChange={(e) => setShowRes7(e.target.checked)}
-                    className="border-outline text-primary"
-                  />
-                  <span>H3 Res 7 City Mosaic</span>
-                </label>
-                <label className="inline-flex items-center gap-sm font-mono text-mono-sm text-on-surface cursor-pointer">
-                  <input
-                    type="checkbox"
-                    checked={showCamsRect}
-                    onChange={(e) => setShowCamsRect(e.target.checked)}
-                    className="border-outline text-primary"
-                  />
-                  <span>CAMS 0.4°×0.4° Rect Grid</span>
-                </label>
-                <label className="inline-flex items-center gap-sm font-mono text-mono-sm text-on-surface cursor-pointer">
-                  <input
-                    type="checkbox"
-                    checked={showRes4}
-                    onChange={(e) => setShowRes4(e.target.checked)}
-                    className="border-outline text-primary"
-                  />
-                  <span>H3 Res 4 (scale ref only)</span>
-                </label>
+                {[
+                  { id: 'hero-layer-res7', label: 'H3 Res 7 City Mosaic', on: showRes7, toggle: () => setShowRes7((v) => !v) },
+                  { id: 'hero-layer-cams', label: 'CAMS 0.4°×0.4° Rect Grid', on: showCamsRect, toggle: () => setShowCamsRect((v) => !v) },
+                  { id: 'hero-layer-res4', label: 'H3 Res 4 (scale ref only)', on: showRes4, toggle: () => setShowRes4((v) => !v) },
+                ].map((layer) => (
+                  <button
+                    key={layer.id}
+                    id={layer.id}
+                    type="button"
+                    aria-pressed={layer.on}
+                    onClick={layer.toggle}
+                    className={`flex items-center justify-between gap-md px-sm py-1 border rounded-sm font-mono text-mono-sm cursor-pointer transition-colors duration-150 ${
+                      layer.on
+                        ? 'bg-primary text-on-primary border-primary'
+                        : 'bg-surface text-ink-muted border-outline hover:bg-surface-subtle'
+                    }`}
+                  >
+                    <span>{layer.label}</span>
+                    <span className="font-semibold">{layer.on ? '[ON]' : '[OFF]'}</span>
+                  </button>
+                ))}
               </div>
 
               {/* Right-Edge Sharp White Floating Preview Panel with AnimatePresence Persona Morph */}
               <aside
                 aria-label="Clicked hex telemetry preview"
-                className="absolute top-lg right-lg z-10 w-[356px] max-w-[calc(100%-32px)] bg-surface/98 backdrop-blur-xs border border-outline rounded-none p-lg flex flex-col gap-md shadow-md"
+                className="absolute top-lg right-lg z-10 w-[356px] max-w-[calc(100%-32px)] bg-surface border border-outline rounded-none p-lg flex flex-col gap-md shadow-sm"
               >
                 <AreaSearchInput
                   grounds={grounds}
@@ -407,7 +488,7 @@ export default function LandingPage({
         <WhyH3Section />
 
         {/* 4. SECTION "02 · SERVERLESS AWS ARCHITECTURE" */}
-        <ArchitectureSection />
+        <ArchitectureSection onNotify={onNotify} />
 
         {/* 5. SECTION "03 · CORE FEATURES" */}
         <CoreFeaturesSection />
@@ -437,14 +518,14 @@ export default function LandingPage({
             </div>
           </div>
 
-          <div className="bg-hero-gradient border border-outline p-xl flex flex-wrap items-center justify-between gap-lg">
+          <div className="bg-surface border border-outline p-xl flex flex-wrap items-center justify-between gap-lg">
             <p className="font-headline text-headline-md text-on-surface">
               Inspect live exposure or test the replay pipeline.
             </p>
             <div className="flex flex-wrap items-center gap-md">
               <Link
                 to="/advisor"
-                className="inline-flex items-center justify-center px-lg py-sm bg-gradient-to-r from-[#0F172A] to-[#1F7A5A] text-white rounded-sm border border-primary font-label text-label-xs transition-all duration-150 hover:opacity-95 hover:-translate-y-0.5"
+                className="inline-flex items-center justify-center px-lg py-sm bg-primary text-on-primary rounded-sm border border-primary font-label text-label-xs transition-all duration-150 hover:opacity-90"
               >
                 Enter Advisor →
               </Link>

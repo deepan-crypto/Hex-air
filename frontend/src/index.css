@@ -1,17 +1,17 @@
 @import "tailwindcss";
 
 @theme {
-  --color-primary: #111315;
-  --color-on-primary: #FFFFFF;
-  --color-secondary: #F6F6F3;
-  --color-on-secondary: #111315;
+  --color-primary: #0F172A;
+  --color-on-primary: #F8FAFC;
+  --color-secondary: #E6ECF2;
+  --color-on-secondary: #0F172A;
   --color-surface: #FFFFFF;
-  --color-on-surface: #111315;
-  --color-surface-subtle: #F0F1EE;
-  --color-on-surface-subtle: #111315;
-  --color-canvas: #F6F6F3;
-  --color-ink-muted: #5B636C;
-  --color-outline: #D8DCE0;
+  --color-on-surface: #0F172A;
+  --color-surface-subtle: #EBF1F6;
+  --color-on-surface-subtle: #0F172A;
+  --color-canvas: #E6ECF2;
+  --color-ink-muted: #475569;
+  --color-outline: #CBD5E1;
 
   --color-cpcb-good: #1F7A5A;
   --color-cpcb-satisfactory: #6E8F2E;
@@ -81,45 +81,8 @@
   --text-mono-sm--font-weight: 500;
 }
 
-/* Theme tokens override via data-theme on <html> */
-:root[data-theme="slate"] {
-  --color-primary: #0F172A;
-  --color-on-primary: #F8FAFC;
-  --color-surface: #FFFFFF;
-  --color-on-surface: #0F172A;
-  --color-surface-subtle: #EBF1F6;
-  --color-canvas: #E6ECF2;
-  --color-ink-muted: #475569;
-  --color-outline: #CBD5E1;
-}
-
-:root[data-theme="dark"] {
-  --color-primary: #38BDF8;
-  --color-on-primary: #09111A;
-  --color-secondary: #0F151E;
-  --color-on-secondary: #F1F5F9;
-  --color-surface: #111822;
-  --color-on-surface: #F1F5F9;
-  --color-surface-subtle: #182230;
-  --color-on-surface-subtle: #E2E8F0;
-  --color-canvas: #0B1017;
-  --color-ink-muted: #94A3B8;
-  --color-outline: #233044;
-}
-
 .tabular-nums {
   font-variant-numeric: tabular-nums;
-}
-
-@keyframes fadeSlideUp {
-  from {
-    opacity: 0;
-    transform: translateY(8px);
-  }
-  to {
-    opacity: 1;
-    transform: translateY(0);
-  }
 }
 
 @keyframes pulseBeacon {
@@ -128,28 +91,8 @@
     opacity: 1;
   }
   50% {
-    transform: scale(1.65);
+    transform: scale(1.6);
     opacity: 0.35;
-  }
-}
-
-@keyframes flowPulse {
-  0%, 100% {
-    opacity: 0.35;
-    transform: translateX(0);
-  }
-  50% {
-    opacity: 1;
-    transform: translateX(3px);
-  }
-}
-
-@keyframes shimmerSweep {
-  0% {
-    background-position: -200% 0;
-  }
-  100% {
-    background-position: 200% 0;
   }
 }
 
@@ -159,36 +102,26 @@
   }
 }
 
-@keyframes hexBreath {
-  0%, 100% {
-    transform: scale(1);
-    opacity: 0.9;
-  }
-  50% {
-    transform: scale(1.045);
-    opacity: 1;
-  }
-}
-
-@keyframes scanBeam {
+@keyframes indeterminateSlide {
   0% {
     transform: translateX(-100%);
   }
   100% {
-    transform: translateX(250%);
+    transform: translateX(300%);
   }
 }
 
-.animate-fade-in-up {
-  animation: fadeSlideUp 320ms cubic-bezier(0.16, 1, 0.3, 1) both;
+@keyframes greenFlash {
+  0% {
+    background-color: #EAF4EF;
+  }
+  100% {
+    background-color: #FFFFFF;
+  }
 }
 
 .animate-beacon {
-  animation: pulseBeacon 2s ease-in-out infinite;
-}
-
-.animate-flow-arrow {
-  animation: flowPulse 1.6s ease-in-out infinite;
+  animation: pulseBeacon 2.2s ease-in-out infinite;
 }
 
 .animate-dash-flow {
@@ -196,36 +129,11 @@
   animation: dashFlow 1.4s linear infinite;
 }
 
-.animate-hex-breath {
-  transform-box: fill-box;
-  transform-origin: center;
-  animation: hexBreath 3.2s ease-in-out infinite;
+.animate-indeterminate {
+  width: 34%;
+  animation: indeterminateSlide 1.1s linear infinite;
 }
 
-.animate-shimmer {
-  background: linear-gradient(90deg, transparent 0%, rgba(15, 23, 42, 0.08) 50%, transparent 100%);
-  background-size: 200% 100%;
-  animation: shimmerSweep 1.3s linear infinite;
-}
-
-.animate-scan-beam {
-  animation: scanBeam 3.6s ease-in-out infinite;
-}
-
-/* Slate-themed telemetry gradients */
-.bg-hero-gradient {
-  background-image: linear-gradient(135deg, rgba(15, 23, 42, 0.03) 0%, rgba(56, 189, 248, 0.06) 52%, rgba(31, 122, 90, 0.05) 100%);
-}
-
-.bg-pipeline-gradient {
-  background-image: linear-gradient(90deg, rgba(15, 23, 42, 0.04) 0%, rgba(56, 189, 248, 0.07) 50%, rgba(31, 122, 90, 0.05) 100%);
-}
-
-.feature-card-hover {
-  transition: transform 200ms cubic-bezier(0.16, 1, 0.3, 1), background-color 200ms ease, box-shadow 200ms ease;
-}
-
-.feature-card-hover:hover {
-  background-color: var(--color-surface-subtle);
-  transform: translateY(-2px);
+.animate-green-flash {
+  animation: greenFlash 1.2s ease-out;
 }

@@ -1,7 +1,8 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
 import { MotionConfig } from 'motion/react';
 import AppShell from './components/AppShell';
+import { FloatingToastBar, type ToastNotice } from './components/ui/ActionFeedback';
 import LandingPage from './pages/LandingPage';
 import AdvisorPage from './pages/AdvisorPage';
 import MapPage from './pages/MapPage';
@@ -13,10 +14,23 @@ const noopOffline = () => {};
 export default function App() {
   const [persona, setPersona] = useState<Persona>('elder');
   const [selectedGroundId, setSelectedGroundId] = useState<string>('lodhi_gardens');
+  const [toastNotice, setToastNotice] = useState<ToastNotice | null>(null);
+
+  const handleNotify = useCallback((notice: ToastNotice) => {
+    setToastNotice(notice);
+  }, []);
 
   useEffect(() => {
     document.documentElement.dataset.theme = 'slate';
   }, []);
+
+  useEffect(() => {
+    if (!toastNotice) return;
+    const timer = window.setTimeout(() => {
+      setToastNotice((prev) => (prev?.id === toastNotice.id ? null : prev));
+    }, 5000);
+    return () => window.clearTimeout(timer);
+  }, [toastNotice]);
 
   return (
     <MotionConfig reducedMotion="user">
@@ -31,6 +45,7 @@ export default function App() {
                 selectedGroundId={selectedGroundId}
                 onSelectGround={setSelectedGroundId}
                 onOfflineChange={noopOffline}
+                onNotify={handleNotify}
               />
             }
           />
@@ -43,6 +58,7 @@ export default function App() {
                   selectedGroundId={selectedGroundId}
                   onSelectGround={setSelectedGroundId}
                   onOfflineChange={noopOffline}
+                  onNotify={handleNotify}
                 />
               </AppShell>
             }
@@ -56,6 +72,7 @@ export default function App() {
                   selectedGroundId={selectedGroundId}
                   onSelectGround={setSelectedGroundId}
                   onOfflineChange={noopOffline}
+                  onNotify={handleNotify}
                 />
               </AppShell>
             }
@@ -64,12 +81,13 @@ export default function App() {
             path="/pipeline"
             element={
               <AppShell persona={persona} onPersonaChange={setPersona}>
-                <PipelinePage onOfflineChange={noopOffline} />
+                <PipelinePage onOfflineChange={noopOffline} onNotify={handleNotify} />
               </AppShell>
             }
           />
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
+        <FloatingToastBar notice={toastNotice} onClose={() => setToastNotice(null)} />
       </BrowserRouter>
     </MotionConfig>
   );

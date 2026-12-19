@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
+import { FEATURE_RATIONALES } from '../../data/rationaleData';
 import type { SqlQueryId } from '../../types/hexair';
 
 const SQL_SNIPPETS: Record<SqlQueryId, { sql: string; meta: string }> = {
@@ -18,9 +19,19 @@ const SQL_SNIPPETS: Record<SqlQueryId, { sql: string; meta: string }> = {
 };
 
 export default function CoreFeaturesSection() {
+  const [selectedFeatureId, setSelectedFeatureId] = useState<string>('f1');
   const [confMode, setConfMode] = useState<'fresh' | 'cams'>('fresh');
   const [quarFixed, setQuarFixed] = useState(false);
   const [sqlTab, setSqlTab] = useState<SqlQueryId>('quarantine_breakdown');
+
+  const rationale = FEATURE_RATIONALES[selectedFeatureId] || FEATURE_RATIONALES.f1;
+
+  const cellClass = (id: string, borderExtras: string) =>
+    `p-xl flex flex-col justify-between gap-md cursor-pointer transition-colors duration-100 ${borderExtras} ${
+      selectedFeatureId === id
+        ? 'bg-[#F0F1EE] outline-2 -outline-offset-2 outline-[#111315]'
+        : 'bg-surface hover:bg-canvas'
+    }`;
 
   return (
     <section
@@ -33,7 +44,7 @@ export default function CoreFeaturesSection() {
           03 · Core Features
         </h2>
         <span className="font-mono text-mono-sm text-ink-muted">
-          INTERACTIVE MICRO-DEMOS · DETERMINISTIC RULES &amp; PROVENANCE
+          CLICK ANY FEATURE CARD FOR DESIGN RATIONALE · TEST MINI-DEMOS INLINE
         </span>
       </div>
 
@@ -44,23 +55,35 @@ export default function CoreFeaturesSection() {
           whileInView={{ opacity: 1, y: 0 }}
           viewport={{ once: true, amount: 0.2 }}
           transition={{ duration: 0.28, delay: 0 }}
-          className="p-xl border-b border-outline md:border-r flex flex-col justify-between gap-md feature-card-hover"
+          onClick={() => setSelectedFeatureId('f1')}
+          className={cellClass('f1', 'border-b border-outline md:border-r')}
         >
           <div className="flex flex-col gap-xs">
             <div className="flex items-center justify-between gap-sm">
-              <span className="font-mono text-mono-sm text-ink-muted">01 · DECOUPLED CONFIDENCE</span>
-              <div className="inline-flex border border-outline rounded-sm overflow-hidden font-mono text-mono-sm">
+              <span className="font-mono text-mono-sm text-ink-muted">
+                {selectedFeatureId === 'f1' ? '● ' : ''}01 · DECOUPLED CONFIDENCE
+              </span>
+              <div
+                className="inline-flex border border-outline rounded-sm overflow-hidden font-mono text-mono-sm"
+                onClick={(e) => e.stopPropagation()}
+              >
                 <button
                   type="button"
-                  onClick={() => setConfMode('fresh')}
-                  className={`px-xs py-0.5 cursor-pointer ${confMode === 'fresh' ? 'bg-primary text-on-primary' : 'bg-surface text-ink-muted'}`}
+                  onClick={() => {
+                    setSelectedFeatureId('f1');
+                    setConfMode('fresh');
+                  }}
+                  className={`px-xs py-0.5 cursor-pointer ${confMode === 'fresh' ? 'bg-[#111315] text-[#FFFFFF]' : 'bg-surface text-ink-muted'}`}
                 >
                   0.4 km
                 </button>
                 <button
                   type="button"
-                  onClick={() => setConfMode('cams')}
-                  className={`px-xs py-0.5 border-l border-outline cursor-pointer ${confMode === 'cams' ? 'bg-primary text-on-primary' : 'bg-surface text-ink-muted'}`}
+                  onClick={() => {
+                    setSelectedFeatureId('f1');
+                    setConfMode('cams');
+                  }}
+                  className={`px-xs py-0.5 border-l border-outline cursor-pointer ${confMode === 'cams' ? 'bg-[#111315] text-[#FFFFFF]' : 'bg-surface text-ink-muted'}`}
                 >
                   CAMS ~45km
                 </button>
@@ -76,7 +99,7 @@ export default function CoreFeaturesSection() {
                 animate={{ opacity: 1, y: 0 }}
                 exit={{ opacity: 0, y: -4 }}
                 transition={{ duration: 0.14 }}
-                className={`px-sm py-xs ${confMode === 'fresh' ? 'bg-primary text-on-primary' : 'bg-surface border border-outline text-ink-muted'}`}
+                className={`px-sm py-xs ${confMode === 'fresh' ? 'bg-[#111315] text-[#FFFFFF]' : 'bg-[#FDF5E6] border border-[#B87A14] text-[#7A4E08]'}`}
               >
                 {confMode === 'fresh' ? 'HIGH CONF' : 'LOW CONF'}
               </motion.span>
@@ -93,10 +116,13 @@ export default function CoreFeaturesSection() {
           whileInView={{ opacity: 1, y: 0 }}
           viewport={{ once: true, amount: 0.2 }}
           transition={{ duration: 0.28, delay: 0.06 }}
-          className="p-xl border-b border-outline lg:border-r flex flex-col justify-between gap-md feature-card-hover"
+          onClick={() => setSelectedFeatureId('f2')}
+          className={cellClass('f2', 'border-b border-outline lg:border-r')}
         >
           <div className="flex flex-col gap-xs">
-            <span className="font-mono text-mono-sm text-ink-muted">02 · HONEST METRIC BASIS</span>
+            <span className="font-mono text-mono-sm text-ink-muted">
+              {selectedFeatureId === 'f2' ? '● ' : ''}02 · HONEST METRIC BASIS
+            </span>
             <p className="font-body text-body-md text-on-surface">Enforces CPCB completeness (≥3 pollutants, ≥16h).</p>
           </div>
           <div className="bg-canvas border border-outline p-md flex flex-col gap-xs font-mono text-mono-sm text-on-surface">
@@ -112,10 +138,13 @@ export default function CoreFeaturesSection() {
           whileInView={{ opacity: 1, y: 0 }}
           viewport={{ once: true, amount: 0.2 }}
           transition={{ duration: 0.28, delay: 0.12 }}
-          className="p-xl border-b border-outline flex flex-col justify-between gap-md feature-card-hover"
+          onClick={() => setSelectedFeatureId('f3')}
+          className={cellClass('f3', 'border-b border-outline')}
         >
           <div className="flex flex-col gap-xs">
-            <span className="font-mono text-mono-sm text-ink-muted">03 · ELDER VS. CRICKET RULE ENGINE</span>
+            <span className="font-mono text-mono-sm text-ink-muted">
+              {selectedFeatureId === 'f3' ? '● ' : ''}03 · ELDER VS. CRICKET RULE ENGINE
+            </span>
             <p className="font-body text-body-md text-on-surface">Zero arbitrary decimal weights.</p>
           </div>
           <div className="bg-canvas border border-outline p-md flex flex-col gap-xs font-mono text-mono-sm">
@@ -131,17 +160,28 @@ export default function CoreFeaturesSection() {
           whileInView={{ opacity: 1, y: 0 }}
           viewport={{ once: true, amount: 0.2 }}
           transition={{ duration: 0.28, delay: 0.18 }}
-          className="p-xl border-b lg:border-b-0 border-outline md:border-r flex flex-col justify-between gap-md feature-card-hover"
+          onClick={() => setSelectedFeatureId('f4')}
+          className={cellClass('f4', 'border-b lg:border-b-0 border-outline md:border-r')}
         >
           <div className="flex flex-col gap-xs">
             <div className="flex items-center justify-between gap-sm">
-              <span className="font-mono text-mono-sm text-ink-muted">04 · QUARANTINE DIFF</span>
+              <span className="font-mono text-mono-sm text-ink-muted">
+                {selectedFeatureId === 'f4' ? '● ' : ''}04 · QUARANTINE DIFF
+              </span>
               <button
                 type="button"
-                onClick={() => setQuarFixed((v) => !v)}
-                className="px-xs py-0.5 bg-surface border border-outline rounded-sm font-mono text-mono-sm text-on-surface hover:bg-surface-subtle cursor-pointer"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  setSelectedFeatureId('f4');
+                  setQuarFixed((v) => !v);
+                }}
+                className={`px-xs py-0.5 rounded-sm font-mono text-mono-sm cursor-pointer border ${
+                  quarFixed
+                    ? 'bg-[#EAF4EF] border-[#1F7A5A] text-[#14553E]'
+                    : 'bg-surface border-[#111315] text-on-surface hover:bg-surface-subtle'
+                }`}
               >
-                {quarFixed ? 'Show Raw' : 'Coerce Replay'}
+                {quarFixed ? '✓ Coerced (Reset)' : 'Coerce Replay'}
               </button>
             </div>
             <p className="font-body text-body-md text-on-surface">Malformed units isolate without crashing ingestion.</p>
@@ -157,7 +197,7 @@ export default function CoreFeaturesSection() {
                   transition={{ duration: 0.15 }}
                   className="flex flex-col gap-xs"
                 >
-                  <span className="text-cpcb-good font-semibold">"82ug" → 82.0 µg/m³ (unit_coerced: true)</span>
+                  <span className="text-[#14553E] font-semibold">✓ "82ug" → 82.0 µg/m³ (unit_coerced: true)</span>
                   <span className="text-ink-muted">Silver deduped · 0 duplicates on replay</span>
                 </motion.div>
               ) : (
@@ -183,10 +223,13 @@ export default function CoreFeaturesSection() {
           whileInView={{ opacity: 1, y: 0 }}
           viewport={{ once: true, amount: 0.2 }}
           transition={{ duration: 0.28, delay: 0.24 }}
-          className="p-xl border-b md:border-b-0 border-outline lg:border-r flex flex-col justify-between gap-md feature-card-hover"
+          onClick={() => setSelectedFeatureId('f5')}
+          className={cellClass('f5', 'border-b md:border-b-0 border-outline lg:border-r')}
         >
           <div className="flex flex-col gap-xs">
-            <span className="font-mono text-mono-sm text-ink-muted">05 · 3D PARETO SCATTER (NO DIJKSTRA)</span>
+            <span className="font-mono text-mono-sm text-ink-muted">
+              {selectedFeatureId === 'f5' ? '● ' : ''}05 · 3D PARETO SCATTER (NO DIJKSTRA)
+            </span>
             <p className="font-body text-body-md text-on-surface">Confidence-guarded frontier over straight_line_km.</p>
           </div>
           <div className="bg-canvas border border-outline p-sm">
@@ -195,15 +238,11 @@ export default function CoreFeaturesSection() {
               <line x1="28" y1="10" x2="28" y2="74" stroke="#94A3B8" strokeWidth="1" />
               <text x="135" y="88" textAnchor="middle" fill="#5B636C" fontSize="9" fontFamily="IBM Plex Mono">straight_line_km →</text>
               <text x="12" y="45" textAnchor="middle" fill="#5B636C" fontSize="9" fontFamily="IBM Plex Mono" transform="rotate(-90 12 45)">Band</text>
-              {/* Pareto Frontier line */}
               <polyline points="56,36 105,54 176,62" fill="none" stroke="#1F7A5A" strokeWidth="1.5" strokeDasharray="3 2" />
-              {/* Frontier points (HIGH / MEDIUM) */}
-              <circle cx="56" cy="36" r="4.5" fill="#1F7A5A" stroke="#0F172A" strokeWidth="1" />
-              <circle cx="105" cy="54" r="4.5" fill="#1F7A5A" stroke="#0F172A" strokeWidth="1" />
-              <circle cx="176" cy="62" r="4.5" fill="#B87A14" stroke="#0F172A" strokeWidth="1" />
-              {/* Dominated point */}
+              <circle cx="56" cy="36" r="4.5" fill="#1F7A5A" stroke="#111315" strokeWidth="1" />
+              <circle cx="105" cy="54" r="4.5" fill="#1F7A5A" stroke="#111315" strokeWidth="1" />
+              <circle cx="176" cy="62" r="4.5" fill="#B87A14" stroke="#111315" strokeWidth="1" />
               <circle cx="152" cy="28" r="3.5" fill="#94A3B8" />
-              {/* Quarantined LOW_CONFIDENCE_CANDIDATE */}
               <circle cx="74" cy="64" r="4" fill="none" stroke="#8E2F3B" strokeWidth="1.5" strokeDasharray="2 1" />
               <text x="82" y="67" fill="#8E2F3B" fontSize="8" fontFamily="IBM Plex Mono">LOW_CONF</text>
             </svg>
@@ -216,18 +255,27 @@ export default function CoreFeaturesSection() {
           whileInView={{ opacity: 1, y: 0 }}
           viewport={{ once: true, amount: 0.2 }}
           transition={{ duration: 0.28, delay: 0.3 }}
-          className="p-xl flex flex-col justify-between gap-md feature-card-hover"
+          onClick={() => setSelectedFeatureId('f6')}
+          className={cellClass('f6', '')}
         >
           <div className="flex flex-col gap-xs">
-            <span className="font-mono text-mono-sm text-ink-muted">06 · ALLOW-LISTED ATHENA SQL</span>
-            <div className="inline-flex flex-wrap border border-outline rounded-sm overflow-hidden font-mono text-mono-sm">
+            <span className="font-mono text-mono-sm text-ink-muted">
+              {selectedFeatureId === 'f6' ? '● ' : ''}06 · ALLOW-LISTED ATHENA SQL
+            </span>
+            <div
+              className="inline-flex flex-wrap border border-outline rounded-sm overflow-hidden font-mono text-mono-sm"
+              onClick={(e) => e.stopPropagation()}
+            >
               {(['quarantine_breakdown', 'freshness_lag_p95', 'zone_exposure_rank'] as SqlQueryId[]).map((id, i) => (
                 <button
                   key={id}
                   type="button"
-                  onClick={() => setSqlTab(id)}
+                  onClick={() => {
+                    setSelectedFeatureId('f6');
+                    setSqlTab(id);
+                  }}
                   className={`px-xs py-0.5 cursor-pointer ${i > 0 ? 'border-l border-outline' : ''} ${
-                    sqlTab === id ? 'bg-primary text-on-primary' : 'bg-surface text-ink-muted hover:text-on-surface'
+                    sqlTab === id ? 'bg-[#111315] text-[#FFFFFF]' : 'bg-surface text-ink-muted hover:text-on-surface'
                   }`}
                 >
                   {id.split('_')[0]}
@@ -252,6 +300,31 @@ export default function CoreFeaturesSection() {
           </div>
         </motion.div>
       </div>
+
+      {/* Selected Feature "Why This Design" Drawer */}
+      <AnimatePresence mode="wait">
+        <motion.div
+          key={selectedFeatureId}
+          initial={{ opacity: 0, y: 6 }}
+          animate={{ opacity: 1, y: 0 }}
+          exit={{ opacity: 0, y: -4 }}
+          transition={{ duration: 0.16 }}
+          className="border-2 border-[#111315] bg-canvas p-lg grid grid-cols-1 md:grid-cols-2 gap-md"
+        >
+          <div className="flex flex-col gap-xs">
+            <span className="font-label text-label-xs uppercase text-ink-muted">
+              WHY THIS DESIGN · {rationale.title}
+            </span>
+            <p className="font-body text-body-md text-on-surface">{rationale.why}</p>
+          </div>
+          <div className="flex flex-col gap-xs md:border-l md:border-outline md:pl-lg">
+            <span className="font-label text-label-xs uppercase text-ink-muted">
+              ENFORCED GUARDRAIL
+            </span>
+            <p className="font-mono text-mono-sm text-on-surface">{rationale.guardrail}</p>
+          </div>
+        </motion.div>
+      </AnimatePresence>
     </section>
   );
 }

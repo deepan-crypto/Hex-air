@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { AnimatePresence, motion } from 'motion/react';
 import {
   Bar,
   BarChart,
@@ -11,7 +12,14 @@ import {
   YAxis,
 } from 'recharts';
 import AreaSearchInput from '../components/AreaSearchInput';
-import { fetchGrounds, fetchRecommend, fetchWindows } from '../api/client';
+import {
+  ActionButton,
+  IndeterminateBar,
+  StatusBanner,
+  type ActionState,
+  type ToastNotice,
+} from '../components/ui/ActionFeedback';
+import { fetchGraph, fetchGrounds, fetchRecommend, fetchWindows } from '../api/client';
 import { CPCB_BAND_STYLE, CONFIDENCE_BADGE_GLYPH } from '../data/fallbackData';
 import type {
   GroundAssessment,
@@ -25,6 +33,7 @@ interface AdvisorPageProps {
   selectedGroundId: string;
   onSelectGround: (groundId: string) => void;
   onOfflineChange: (offline: boolean) => void;
+  onNotify?: (notice: ToastNotice) => void;
 }
 
 interface ChartDatum {
@@ -42,10 +51,14 @@ export default function AdvisorPage({
   selectedGroundId,
   onSelectGround,
   onOfflineChange,
+  onNotify,
 }: AdvisorPageProps) {
   const [grounds, setGrounds] = useState<GroundAssessment[]>([]);
   const [recommend, setRecommend] = useState<RecommendResponse | null>(null);
   const [windows, setWindows] = useState<WindowsResponse | null>(null);
+  const [refreshState, setRefreshState] = useState<ActionState>('idle');
+  const [statusNote, setStatusNote] = useState<{ tone: 'done' | 'error' | 'info'; message: string } | null>(null);
+  const [showParetoWhy, setShowParetoWhy] = useState<boolean>(false);
 
   const isElder = persona === 'elder';
   const maxKm = isElder ? 3.0 : 10.0;
@@ -83,6 +96,44 @@ export default function AdvisorPage({
       cancelled = true;
     };
   }, [effectiveGroundId, persona, maxKm, onOfflineChange]);
+
+  const handleRefresh = useCallback(async () => {
+    if (!effectiveGroundId) return;
+    setRefreshState('running');
+    try {
+      const [gRes, recRes, winRes] = await Promise.all([
+        fetchGrounds(persona),
+        fetchRecommend(effectiveGroundId, persona, maxKm),
+        fetchWindows(effectiveGroundId, persona),
+        fetchGraph(effectiveGroundId),
+      ]);
+      setGrounds(gRes.data);
+      setRecommend(recRes.data);
+      setWindows(winRes.data);
+      onOfflineChange(gRes.offline || recRes.offline || winRes.offline);
+      const now = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+      const msg = `✓ DONE · ${now} · Advisor refreshed (${persona === 'elder' ? 'Elder Walk' : 'Cricket Team'}, radius ${maxKm.toFixed(1)} km)`;
+      setStatusNote({ tone: 'done', message: msg });
+      setRefreshState('done');
+      onNotify?.({ id: `adv-ref-${Date.now()}`, tone: 'done', message: msg });
+      window.setTimeout(() => setRefreshState('idle'), 2500);
+    } catch (err) {
+      const msg = `✕ Failed to refresh advisor data: ${err instanceof Error ? err.message : 'unknown error'}`;
+      setStatusNote({ tone: 'error', message: msg });
+      setRefreshState('error');
+      onNotify?.({ id: `adv-err-${Date.now()}`, tone: 'error', message: msg });
+    }
+  }, [effectiveGroundId, persona, maxKm, onOfflineChange, onNotify]);
+
+  const handleSelectGround = (groundId: string) => {
+    onSelectGround(groundId);
+    const chosen = grounds.find((g) => g.ground_id === groundId);
+    if (chosen) {
+      const msg = `✓ ACTIVE · Inspected ${chosen.name} · ${chosen.exposure_band} (${chosen.confidence_tier} CONF)`;
+      setStatusNote({ tone: 'info', message: msg });
+      onNotify?.({ id: `adv-sel-${Date.now()}`, tone: 'info', message: msg });
+    }
+  };
 
   const selectedGround =
     grounds.find((g) => g.ground_id === effectiveGroundId) || grounds[0];
@@ -136,7 +187,8 @@ export default function AdvisorPage({
       : 'SOURCE: MODEL_ESTIMATE · CAMS ~45 KM GRID';
 
   return (
-    <div className="flex-1 flex flex-col animate-fade-in-up">
+    <div className="flex-1 flex flex-col">
+      <IndeterminateBar active={refreshState === 'running'} />
       {/* 2. SUB-HEADER / GROUND SELECTOR STRIP */}
       <section
         aria-label="Selected ground and provenance"
@@ -146,7 +198,7 @@ export default function AdvisorPage({
           <AreaSearchInput
             grounds={grounds}
             selectedGroundId={selectedGround.ground_id}
-            onSelectGround={onSelectGround}
+            onSelectGround={handleSelectGround}
             showH3Meta
             className="w-full sm:w-[440px]"
           />
@@ -155,32 +207,40 @@ export default function AdvisorPage({
           </span>
         </div>
 
-        <div className="flex flex-wrap items-center gap-lg">
+        <div className="flex flex-wrap items-center gap-md">
           <span className="font-mono text-mono-sm tabular-nums text-on-surface bg-canvas border border-outline px-sm py-xs">
             {sourceSummary}
           </span>
-          <span className="font-body text-body-md text-ink-muted">
-            Decision-support prototype — not medical advice.
-          </span>
+          <ActionButton
+            id="advisor-refresh-btn"
+            state={refreshState}
+            idleLabel="Refresh"
+            runningLabel="Refreshing…"
+            doneLabel="✓ Updated"
+            errorLabel="✕ Failed"
+            variant="secondary"
+            onClick={() => void handleRefresh()}
+          />
         </div>
       </section>
+
+      {statusNote && (
+        <div className="px-xl py-sm bg-canvas border-b border-outline">
+          <StatusBanner tone={statusNote.tone} message={statusNote.message} />
+        </div>
+      )}
 
       {/* 3. MAIN 2-COLUMN EDITORIAL GRID (8 cols left / 4 cols right) */}
       <main className="flex-1 grid grid-cols-1 lg:grid-cols-12">
         {/* LEFT COLUMN: 8 COLS */}
         <div className="lg:col-span-8 lg:border-r lg:border-outline flex flex-col">
-          {/* Verdict Hero Row with subtle CPCB accent wash */}
+          {/* Verdict Hero Row */}
           <section
             aria-label="Exposure band and data confidence"
             className="grid grid-cols-1 md:grid-cols-12 border-b border-outline"
           >
             {/* Left block: Exposure Band */}
-            <div
-              className="md:col-span-7 p-xl md:border-r md:border-outline flex flex-col justify-between gap-md transition-colors duration-200"
-              style={{
-                backgroundImage: `linear-gradient(125deg, ${bandMeta.hex}18 0%, transparent 62%)`,
-              }}
-            >
+            <div className="md:col-span-7 p-xl md:border-r md:border-outline flex flex-col justify-between gap-md bg-surface">
               <div className="flex flex-col gap-sm">
                 <span className="font-label text-label-xs uppercase text-ink-muted">
                   {isElder
@@ -205,7 +265,7 @@ export default function AdvisorPage({
             </div>
 
             {/* Right block: Data Confidence (INDEPENDENT) */}
-            <div className="md:col-span-5 p-xl flex flex-col justify-between gap-md bg-hero-gradient">
+            <div className="md:col-span-5 p-xl flex flex-col justify-between gap-md bg-canvas">
               <div className="flex flex-col gap-sm">
                 <span className="font-label text-label-xs uppercase text-ink-muted">
                   DATA CONFIDENCE (INDEPENDENT)
@@ -348,22 +408,52 @@ export default function AdvisorPage({
         <aside aria-label="Candidate grounds Pareto ranked" className="lg:col-span-4 flex flex-col justify-between bg-surface">
           <div className="flex flex-col">
             <div className="px-xl py-lg border-b border-outline flex flex-col gap-xs">
-              <h2 className="font-title text-title-sm text-on-surface">
-                Nearby Alternatives (straight-line km)
-              </h2>
+              <div className="flex items-center justify-between gap-sm">
+                <h2 className="font-title text-title-sm text-on-surface">
+                  Nearby Alternatives (straight-line km)
+                </h2>
+                <button
+                  type="button"
+                  onClick={() => setShowParetoWhy((v) => !v)}
+                  className={`px-sm py-0.5 border rounded-sm font-mono text-mono-sm cursor-pointer transition-colors duration-150 ${
+                    showParetoWhy
+                      ? 'bg-primary text-on-primary border-primary'
+                      : 'bg-canvas text-on-surface border-outline hover:border-primary'
+                  }`}
+                >
+                  {showParetoWhy ? '● Why Pareto' : 'Why Pareto?'}
+                </button>
+              </div>
               <p className="font-mono text-mono-sm text-ink-muted">
                 3D Pareto filter · Confidence-guarded · No Dijkstra
               </p>
+              <AnimatePresence initial={false}>
+                {showParetoWhy && (
+                  <motion.div
+                    initial={{ opacity: 0, y: -4 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    exit={{ opacity: 0, y: -4 }}
+                    transition={{ duration: 0.16 }}
+                    className="mt-xs p-sm bg-canvas border-2 border-primary font-mono text-mono-sm text-on-surface flex flex-col gap-xs"
+                  >
+                    <span className="font-semibold">Why 3D Pareto + Confidence Guard (No Dijkstra):</span>
+                    <span className="text-ink-muted">
+                      Optimizes independently across (exposure_band_rank, confidence_tier_rank, straight_line_km) without collapsing distinct physical risks into arbitrary weights or hiding ~45 km model guesses in the primary slot.
+                    </span>
+                  </motion.div>
+                )}
+              </AnimatePresence>
             </div>
 
             {topRec ? (
-              <div
-                onClick={() => onSelectGround(topRec.ground_id)}
-                className="mx-xl mt-lg p-lg bg-surface-subtle border border-outline flex flex-col gap-sm cursor-pointer transition-all duration-150 hover:border-primary hover:-translate-y-0.5"
+              <button
+                type="button"
+                onClick={() => handleSelectGround(topRec.ground_id)}
+                className="mx-xl mt-lg p-lg text-left bg-surface border-2 border-primary flex flex-col gap-sm cursor-pointer transition-all duration-150 hover:bg-canvas active:scale-[0.99]"
               >
                 <div className="flex items-baseline justify-between gap-sm">
                   <span className="font-title text-title-sm text-on-surface">1. {topRec.name}</span>
-                  <span className="font-mono text-mono-sm tabular-nums text-on-surface">
+                  <span className="font-mono text-mono-sm tabular-nums text-on-primary bg-primary px-xs py-0.5">
                     {topRec.straight_line_km.toFixed(2)} km
                   </span>
                 </div>
@@ -389,7 +479,7 @@ export default function AdvisorPage({
                       ? '1+ band cleaner · Seating · Flat path (click to inspect)'
                       : '1+ band cleaner · Pitch · Lighting (click to inspect)'}
                 </p>
-              </div>
+              </button>
             ) : (
               <div className="mx-xl mt-lg p-lg bg-canvas border border-outline flex flex-col gap-xs">
                 <span className="font-title text-title-sm text-on-surface">

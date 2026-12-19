@@ -24,11 +24,8 @@ export default function AppShell({
 
   return (
     <div className="min-h-screen flex flex-col max-w-[1440px] mx-auto bg-surface border-x border-outline transition-colors duration-200">
-      {/* Subtle 2px top atmospheric gradient bar */}
-      <div
-        className="h-[2px] w-full bg-gradient-to-r from-[#1F7A5A] via-[#38BDF8] to-[#8E2F3B]"
-        aria-hidden="true"
-      />
+      {/* Crisp 2px top structural hairline */}
+      <div className="h-[2px] w-full bg-primary" aria-hidden="true" />
 
       {/* 1. TOP BAR (52px min-height, 1px bottom border) */}
       <header className="min-h-[52px] bg-surface border-b border-outline px-xl flex flex-wrap items-center justify-between gap-lg transition-colors duration-200">
@@ -71,10 +68,11 @@ export default function AppShell({
                   aria-selected={active}
                   className={
                     active
-                      ? 'px-xs py-md border-b-2 border-primary text-on-surface font-title text-title-sm flex items-center transition-colors duration-150'
+                      ? 'px-md py-md border-b-2 border-primary bg-canvas text-on-surface font-title text-title-sm font-semibold flex items-center gap-xs transition-colors duration-150'
                       : 'px-xs py-md border-b-2 border-transparent text-ink-muted hover:text-on-surface font-title text-title-sm flex items-center transition-colors duration-150'
                   }
                 >
+                  {active && <span className="h-1.5 w-1.5 bg-primary inline-block" aria-hidden="true" />}
                   <span>{item.label}</span>
                 </Link>
               );
@@ -92,11 +90,12 @@ export default function AppShell({
               onClick={() => onPersonaChange('elder')}
               className={
                 isElder
-                  ? 'px-md py-xs bg-primary text-on-primary font-label text-label-xs transition-all duration-150 cursor-pointer'
+                  ? 'px-md py-xs bg-primary text-on-primary font-label text-label-xs transition-all duration-150 cursor-pointer inline-flex items-center gap-xs'
                   : 'px-md py-xs bg-surface text-on-surface font-label text-label-xs hover:bg-surface-subtle transition-all duration-150 cursor-pointer'
               }
             >
-              Elder Walk
+              {isElder && <span aria-hidden="true">●</span>}
+              <span>Elder Walk</span>
             </button>
             <button
               id="btn-cricket"
@@ -105,11 +104,12 @@ export default function AppShell({
               onClick={() => onPersonaChange('cricket')}
               className={
                 !isElder
-                  ? 'px-md py-xs bg-primary text-on-primary border-l border-outline font-label text-label-xs transition-all duration-150 cursor-pointer'
+                  ? 'px-md py-xs bg-primary text-on-primary border-l border-outline font-label text-label-xs transition-all duration-150 cursor-pointer inline-flex items-center gap-xs'
                   : 'px-md py-xs bg-surface text-on-surface border-l border-outline font-label text-label-xs hover:bg-surface-subtle transition-all duration-150 cursor-pointer'
               }
             >
-              Cricket Team
+              {!isElder && <span aria-hidden="true">●</span>}
+              <span>Cricket Team</span>
             </button>
           </div>
 
