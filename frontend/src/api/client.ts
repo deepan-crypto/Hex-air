@@ -6,6 +6,10 @@ import {
   getFallbackRecommend,
   getFallbackWindows,
 } from '../data/fallbackData';
+import {
+  fetchExploreDirectOrFallback,
+  searchCitiesBrowserFallback,
+} from '../utils/cityExploreFallback';
 import type {
   AthenaSqlResponse,
   CitySearchResult,
@@ -288,10 +292,14 @@ export async function runPresetSql(queryId: SqlQueryId): Promise<ApiResult<Athen
 }
 
 export async function searchCities(q: string): Promise<CitySearchResult[]> {
-  const resp = await fetchJson<{ results: CitySearchResult[] }>(
-    `/cities/search?q=${encodeURIComponent(q.trim())}`,
-  );
-  return resp.results || [];
+  try {
+    const resp = await fetchJson<{ results: CitySearchResult[] }>(
+      `/cities/search?q=${encodeURIComponent(q.trim())}`,
+    );
+    return resp.results || [];
+  } catch {
+    return searchCitiesBrowserFallback(q);
+  }
 }
 
 export interface ExploreLookupParams {
@@ -317,5 +325,9 @@ export async function fetchExploreCity(params: ExploreLookupParams): Promise<Exp
   } else if (params.city) {
     qs.set('city', params.city.trim());
   }
-  return fetchJson<ExploreResponse>(`/explore?${qs.toString()}`);
+  try {
+    return await fetchJson<ExploreResponse>(`/explore?${qs.toString()}`);
+  } catch {
+    return fetchExploreDirectOrFallback(params);
+  }
 }

@@ -22,6 +22,7 @@ import {
 import { fetchExploreCity } from '../api/client';
 import { CPCB_BAND_STYLE, CONFIDENCE_BADGE_GLYPH } from '../data/fallbackData';
 import { getPersonaUiMeta, mapRoadCodeLabel } from '../data/roadCorridors';
+import { getCityCorridorLabel } from '../utils/cityExploreFallback';
 import { ROAD_READINESS_HONESTY_NOTE, evaluateRoadReadiness } from '../utils/roadReadiness';
 import type { ExploreResponse, Persona } from '../types/hexair';
 
@@ -279,10 +280,12 @@ export default function ExplorePage({ persona, onNotify }: ExplorePageProps) {
       {/* Main Live Data Layout */}
       {data && (
         <main className="flex-1 flex flex-col bg-surface">
-          {/* City Header Strip */}
+          {/* City & Road Header Strip */}
           <div className="px-xl py-md bg-canvas border-b border-outline flex flex-wrap items-center justify-between gap-md">
             <div className="flex flex-wrap items-baseline gap-md">
-              <h1 className="font-headline text-headline-md text-on-surface">{locationTitle}</h1>
+              <h1 className="font-headline text-headline-md text-on-surface">
+                {locationTitle} · {getCityCorridorLabel(data.location.name)}
+              </h1>
               <span className="font-mono text-mono-sm text-ink-muted tabular-nums">
                 TZ: {data.location.timezone} · Res4: {data.location.h3_res4_parent} ({data.location.res4_role})
               </span>
@@ -301,7 +304,7 @@ export default function ExplorePage({ persona, onNotify }: ExplorePageProps) {
                     {readiness.shortBadge}
                   </span>
                   <span className="font-headline text-headline-md text-on-surface">
-                    {readiness.label} — {data.location.name}
+                    {readiness.label} — {getCityCorridorLabel(data.location.name)}
                   </span>
                 </div>
                 <p className="font-body text-body-md text-on-surface">{readiness.summary}</p>
