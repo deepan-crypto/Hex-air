@@ -241,7 +241,7 @@ export default function ExplorePage({ persona, onNotify }: ExplorePageProps) {
             <p className="font-body text-body-md text-[#6B1F29]">
               {errorCode === 'CITY_NOT_FOUND'
                 ? `No geocoding match was found for "${activeCityQuery}". Choose an autocomplete suggestion or try another city name.`
-                : 'Live API is unreachable or VITE_API_BASE_URL is not configured. HexLane will not fabricate live air-quality readings for arbitrary cities.'}
+                : 'Live API is unreachable or VITE_API_BASE_URL is not configured. hex-air-lane will not fabricate live air-quality readings for arbitrary cities.'}
             </p>
             {errorDetail && (
               <pre className="font-mono text-mono-sm bg-surface border border-[#8E2F3B]/40 p-sm text-[#6B1F29] whitespace-pre-wrap">

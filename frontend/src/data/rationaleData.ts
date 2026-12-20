@@ -174,7 +174,7 @@ export const WHY_H3_RATIONALE = {
     ],
   },
   hexagon: {
-    title: 'Hexagon Grid (H3) — Why HexLane Uses It',
+    title: 'Hexagon Grid (H3) — Why hex-air-lane Uses It',
     summary: '6 equidistant neighbors with 1 uniform centroid distance across ring-1, giving isotropic station catchments and clean parent/child roll-ups across resolutions.',
     points: [
       'Uniform distance from center to all 6 neighbors (zero diagonal corner distortion).',

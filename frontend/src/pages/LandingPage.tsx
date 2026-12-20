@@ -226,7 +226,7 @@ export default function LandingPage({
             >
               <polygon points="12 2 21 7 21 17 12 22 3 17 3 7 12 2" />
             </svg>
-            <span className="font-headline text-headline-md tracking-tight text-on-surface">HEXLANE</span>
+            <span className="font-headline text-headline-md tracking-tight text-on-surface">hex-air-lane</span>
           </button>
           <span className="inline-flex items-center gap-xs font-mono text-mono-sm tabular-nums text-ink-muted border border-outline px-xs py-xs bg-canvas">
             <span className="relative flex h-2 w-2">

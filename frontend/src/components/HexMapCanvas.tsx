@@ -37,7 +37,7 @@ const STYLE_URLS: Record<BasemapMode, string> = {
 
 const OFFLINE_FALLBACK_STYLE: maplibregl.StyleSpecification = {
   version: 8,
-  name: 'HexLane Offline Vector Fallback',
+  name: 'hex-air-lane Offline Vector Fallback',
   sources: {},
   layers: [{ id: 'bg', type: 'background', paint: { 'background-color': '#0D131A' } }],
 };

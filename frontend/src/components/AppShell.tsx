@@ -48,7 +48,7 @@ export default function AppShell({
             >
               <polygon points="12 2 21 7 21 17 12 22 3 17 3 7 12 2" />
             </svg>
-            <span className="font-headline text-headline-md tracking-tight text-on-surface">HEXLANE</span>
+            <span className="font-headline text-headline-md tracking-tight text-on-surface">hex-air-lane</span>
           </Link>
           <span className="inline-flex items-center gap-xs font-mono text-mono-sm tabular-nums text-ink-muted border border-outline px-xs py-xs bg-canvas">
             <span className="relative flex h-2 w-2">
@@ -61,7 +61,7 @@ export default function AppShell({
 
         {/* Center: Plain underline nav tabs */}
         <nav aria-label="Primary sections" className="flex items-stretch self-stretch">
-          <div role="tablist" aria-label="HexLane views" className="flex items-stretch gap-xl">
+          <div role="tablist" aria-label="hex-air-lane views" className="flex items-stretch gap-xl">
             {NAV_ITEMS.map((item) => {
               const active = pathname === item.to;
               return (
