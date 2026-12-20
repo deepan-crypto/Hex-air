@@ -1,4 +1,4 @@
-# Hex-air Lane
+# Hex-air-Lane
 
 **AWS-native serverless microservices, Uber H3 geospatial lakehouse, and winter road-readiness advisor for Delhi NCR — answering one practical question: *"Can I take this road right now given winter fog and pollution?"***
 
@@ -24,7 +24,7 @@ Most AQI apps only give a single number for an entire city or neighborhood. In p
 
 ## Why Our Solution
 
-**HexLane** turns live air-quality and weather feeds into a plain, explainable road-readiness decision—**Go**, **Caution**, **Delay**, or **Avoid**—for 12 curated Delhi NCR road corridors.
+**Hex-air-Lane** turns live air-quality and weather feeds into a plain, explainable road-readiness decision—**Go**, **Caution**, **Delay**, or **Avoid**—for 12 curated Delhi NCR road corridors.
 
 | What You Usually Get | What HexLane Does Differently |
 |---|---|
@@ -43,7 +43,7 @@ Most AQI apps only give a single number for an entire city or neighborhood. In p
 - **Cloud-native and fault-tolerant:** Six lightweight AWS Lambda microservices handle fetching, validation, cleaning, scoring, storage (DynamoDB + S3 Parquet), and serving (API Gateway + Amplify). If one stage or external API stumbles, healthy layers keep running and bad messages land safely in a dead-letter queue or quarantine folder.
 
 *Scope note: HexLane is a decision-support prototype using curated corridor metadata and straight-line distance estimates—not medical advice, official safety clearance, or live traffic navigation.*
-## Why HexLane
+## Why Hex-air-Lane
 
 Checking a single AQI badge does not tell a commuter whether a Delhi winter road is workable right now. Four gaps shape HexLane's design:
 
@@ -376,7 +376,7 @@ curl -sS -o /dev/null -w "Backup HTTP: %{http_code}\n" -H "X-API-Key: $OPENAQ_AP
 ```
 
 ### 3. Deploy Microservices Stack (AWS SAM · `ap-south-1`)
-Managed Parquet/Athena Lambda layer: `arn:aws:lambda:ap-south-1:336392948345:layer:AWSSDKPandas-Python312:33` (`awswrangler==3.19.0`, Python 3.12, `x86_64` — confirm version if deploying in another region).
+Managed Parquet/Athena Lambda layer: 
 
 ```bash
 sam validate --template-file infra/template.yaml --lint
@@ -388,7 +388,7 @@ Stack outputs: `ApiUrl`, `DataBucketName`, `StateMachineArn`, `IngestQueueUrl`, 
 
 ### 4. Smoke-Test Live AWS Pipeline
 ```bash
-API_URL="https://YOUR_API_URL"
+
 curl -sS -X POST "$API_URL/pipeline/ingest" -H "Content-Type: application/json" -d '{"inject_faults":true}'
 sleep 15
 curl -sS -X POST "$API_URL/pipeline/replay" -H "Content-Type: application/json" -d '{"enable_unit_coercion":true}'
@@ -406,15 +406,7 @@ npm run build
 ```
 Connect `frontend/` in **AWS Amplify** with `VITE_API_BASE_URL` set to the deployed API Gateway URL, then tighten the SAM `AllowedOrigin` parameter from `*` to your Amplify URL.
 
----
 
-## Demo Walkthrough (<3 Minutes)
-1. **0:00–0:25** — Landing page (`/`): *"Can you take this road in Delhi winter fog & pollution?"* Click 3D **H3 hexes** (solid live monitor vs. dashed `~45 km` CAMS fallback), click **Why H3?** / **AWS Architecture** nodes to show rationale drawers, click **Enter App →**.
-2. **0:25–1:05** — `/advisor`: toggle `Walk / 2-Wheeler` ↔ `Car / Highway (2h)`, point out **`GO / CAUTION / DELAY / AVOID`**, separate **`POLLUTION`**, **`FOG (IMD visibility)`**, and **`CONFIDENCE`** blocks, `metric_basis` badge, modifier flag chips, and Pareto **Alternate Delhi Roads** with rejection codes.
-3. **1:05–1:40** — `/map`: toggle rectangular `cams_grid_bounds` separately from optional **Res 4** scale outline; inspect `Station → Corridor` confidence edges + straight-line alternate arc.
-4. **1:40–2:45** — `/pipeline` + **AWS Console**: inject chaos batch → open quarantined `"82ug"` JSON in **S3** → click **Fix Unit Parser & Replay** (amber → green stages) → show **Step Functions** DAG + DynamoDB item + idempotent counts → run preset **Athena SQL** showing real `QueryExecutionId` and `bytes_scanned`.
-
----
 
 ## Known Limitations
 - **Regional forecast resolution:** Open-Meteo `cams_global` is ~`0.4° (~45 km)`, 3-hourly (updated every 12 h) — it cannot detect street-level tailpipe plumes or localized pocket fog banks.
