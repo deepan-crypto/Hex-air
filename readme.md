@@ -77,7 +77,6 @@ To preserve the deployed AWS backend pipeline, DynamoDB keys, S3 Parquet partiti
 | 11 | S.P. Mukherjee Marg | Old Delhi Arterial |
 | 12 | Old Yamuna Bridge – Shastri Park | River-Crossing / East |
 
-*(Note: Backend endpoints and DynamoDB partition keys retain their original `ground_id` and `persona=elder|cricket` identifiers; the frontend translates labels strictly at the presentation layer. Global city-point AQI & weather lookup via `/explore` is documented below as an optional additive route.)*
 
 ---
 
@@ -263,13 +262,6 @@ Additional fog flags: `WMO_FOG_45_48` (`weather_code` `45` Fog or `48` Depositin
 | **`AVOID_ROAD_NOW`** | `VERY_DENSE_FOG` (`< 50 m`) **OR** `VERY_POOR` / `SEVERE` pollution |
 | **`INSUFFICIENT_DATA`** | Missing/stale pollution **AND** visibility inputs (never rendered green) |
 
-### 6. Commuter Modes & Backend Rule Tiers (Zero Arbitrary Weights)
-Uses published CPCB bands and India MoHFW vulnerable-group framing (Oct 2025 advisory) instead of invented decimal weights:
-
-| UI Commuter Toggle | Backend Param | Evaluation Window | Default Radius |
-|---|---|---|---|
-| **`Walk / 2-Wheeler`** | `persona=elder` | Target hour + pullover/footpath comfort tags | `3.0 km` (`straight_line_km`) |
-| **`Car / Highway (2h)`** | `persona=cricket` | Worst peak across full **2-hour window (`[t, t+1]`)** + lane/lighting tags | `10.0 km` (`straight_line_km`) |
 
 - **Backend pollution verdicts (`shared/persona_rules.py`):** `GOOD` → `LOWER_EXPOSURE_WINDOW`, `SATISFACTORY` → `SHORT_LOW_EXERTION`, `MODERATE` → `SHIFT_TIME_OR_GROUND`, `POOR` / `VERY_POOR` / `SEVERE` → `AVOID_OUTDOOR_STRESS`, missing/stale → `INSUFFICIENT_DATA`.
 - **Explicit modifier flag chips:** `WHO_4X_GAP` (`pm25 > 60`), `LOW_VISIBILITY_FOG` (`visibility < 1000`), `LOW_WIND_STAGNATION` (`wind_speed_10m < 5.0`), `RISING_3H_TREND`, `NO_SEATING_OR_UNEVEN`, `NO_PITCH_OR_LIGHTS`, `STALE_STATION_FALLBACK`, `CAMS_MODEL_GRID_45KM`, plus frontend fog tags `WMO_FOG_45_48` and `HIGH_HUMIDITY_FOG_RISK`.
