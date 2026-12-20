@@ -425,12 +425,6 @@ Connect `frontend/` in **AWS Amplify** with `VITE_API_BASE_URL` set to the deplo
 - **Uncalibrated blending heuristic:** Station blending weights (`exp(-d/4) * exp(-age/3)`) are transparent heuristics, not statistically cross-validated probabilities.
 - **Straight-line distance:** Alternate corridor ranking uses `straight_line_km`, not live road traffic, closures, or turn-by-turn navigation time.
 
----
-
-## AI Tools Disclosure
-- `<List exact tools used — e.g., Gemini (architecture checks, CPCB/IMD/AWS/Open-Meteo documentation verification, README drafting), Claude Code (implementation, tests & frontend updates)>`
-
-External libraries and data sources remain credited under their respective licenses (`h3`, `awswrangler`, MapLibre GL JS, deck.gl, Recharts, OpenAQ, Open-Meteo CC BY 4.0 / Copernicus CAMS).
 
 ## License
 MIT License — see `LICENSE`.

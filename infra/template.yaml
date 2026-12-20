@@ -360,6 +360,8 @@ Resources:
 
   SharedDomainLayer:
     Type: AWS::Serverless::LayerVersion
+    Metadata:
+      BuildMethod: makefile
     Properties:
       LayerName: !Sub '${AWS::StackName}-shared-domain'
       Description: HexAir pure-Python domain library + data/grounds.json + h3==4.5.1 (Linux x86_64)
