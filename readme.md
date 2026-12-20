@@ -3,7 +3,7 @@
 **AWS-native serverless microservices, Uber H3 geospatial lakehouse, and winter road-readiness advisor for Delhi NCR — answering one practical question: *"Can I take this road right now given winter fog and pollution?"***
 
 > *AWS stack Region: `ap-south-1`*  
-> **Live App:** `https://hex-air.amplify.app/` · **API:** `https://kafj1fmujf.execute-api.ap-south-1.amazonaws.com/` · **Demo (<3 min):** `<YOUTUBE_URL>`
+> **Live App:** `https://hex-air.amplify.app/` · **API:** `https://kafj1fmujf.execute-api.ap-south-1.amazonaws.com/` ·
 
 ---
 ## Problem Statement
