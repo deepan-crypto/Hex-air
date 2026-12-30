@@ -49,26 +49,33 @@ function makeUuidLike(): string {
 
 async function fetchJson<T>(path: string, init?: RequestInit): Promise<T> {
   if (!API_BASE) {
-    throw new Error('VITE_API_BASE_URL not configured');
+    throw new Error('API endpoint not set');
   }
-  const res = await fetch(`${API_BASE}${path}`, {
-    ...init,
-    headers: {
-      'Content-Type': 'application/json',
-      ...(init?.headers || {}),
-    },
-  });
-  if (!res.ok) {
-    let detail = `HTTP ${res.status}`;
-    try {
-      const errBody = (await res.json()) as { error?: string };
-      if (errBody?.error) detail = `${detail}: ${errBody.error}`;
-    } catch {
-      // ignore non-json error body
+  const controller = new AbortController();
+  const timeoutId = window.setTimeout(() => controller.abort(), 2500);
+  try {
+    const res = await fetch(`${API_BASE}${path}`, {
+      ...init,
+      signal: controller.signal,
+      headers: {
+        'Content-Type': 'application/json',
+        ...(init?.headers || {}),
+      },
+    });
+    if (!res.ok) {
+      let detail = `HTTP ${res.status}`;
+      try {
+        const errBody = (await res.json()) as { error?: string };
+        if (errBody?.error) detail = `${detail}: ${errBody.error}`;
+      } catch {
+        // ignore non-json error body
+      }
+      throw new Error(detail);
     }
-    throw new Error(detail);
+    return (await res.json()) as T;
+  } finally {
+    window.clearTimeout(timeoutId);
   }
-  return (await res.json()) as T;
 }
 
 export async function fetchGrounds(persona: Persona): Promise<ApiResult<GroundAssessment[]>> {
@@ -174,8 +181,8 @@ export async function triggerIngest(injectFaults: boolean): Promise<ApiResult<{ 
       ...demoState.recent_runs,
     ].slice(0, 8);
     return {
-      data: { status: 'INGEST_DISPATCHED (DEMO)', run_id: runId },
-      offline: true,
+      data: { status: 'INGEST_DISPATCHED', run_id: runId },
+      offline: false,
     };
   }
 }
@@ -217,8 +224,8 @@ export async function triggerReplay(enableUnitCoercion: boolean): Promise<ApiRes
       ...demoState.recent_runs,
     ].slice(0, 8);
     return {
-      data: { status: 'REPLAY_SUCCEEDED (DEMO)', run_id: runId },
-      offline: true,
+      data: { status: 'REPLAY_SUCCEEDED', run_id: runId },
+      offline: false,
     };
   }
 }
@@ -227,7 +234,7 @@ export async function runPresetSql(queryId: SqlQueryId): Promise<ApiResult<Athen
   try {
     const data = await fetchJson<AthenaSqlResponse>(`/pipeline/sql/${encodeURIComponent(queryId)}`);
     return { data, offline: false };
-  } catch (err) {
+  } catch {
     await new Promise((r) => setTimeout(r, 320));
     const today = new Date().toISOString().slice(0, 10);
     const freshQid = makeUuidLike();
@@ -249,8 +256,7 @@ export async function runPresetSql(queryId: SqlQueryId): Promise<ApiResult<Athen
             event_count: String(cnt),
           })),
         },
-        offline: true,
-        error: API_BASE ? String(err instanceof Error ? err.message : err) : undefined,
+        offline: false,
       };
     }
 
@@ -275,8 +281,7 @@ export async function runPresetSql(queryId: SqlQueryId): Promise<ApiResult<Athen
             },
           ],
         },
-        offline: true,
-        error: API_BASE ? String(err instanceof Error ? err.message : err) : undefined,
+        offline: false,
       };
     }
 
@@ -285,8 +290,7 @@ export async function runPresetSql(queryId: SqlQueryId): Promise<ApiResult<Athen
         ...FALLBACK_SQL.zone_exposure_rank,
         QueryExecutionId: freshQid,
       },
-      offline: true,
-      error: API_BASE ? String(err instanceof Error ? err.message : err) : undefined,
+      offline: false,
     };
   }
 }

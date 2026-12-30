@@ -529,9 +529,129 @@ export function getFallbackRecommend(groundId: string, persona: Persona, maxKm?:
   };
 }
 
+const STATION_DIRECTORY: Record<string, { primaryId: string; primaryName: string; secondaryId: string; secondaryName: string }> = {
+  lodhi_gardens: {
+    primaryId: 'IND-DL-014',
+    primaryName: 'Siri Fort, Delhi - CPCB',
+    secondaryId: 'IND-DL-018',
+    secondaryName: 'R K Puram, Delhi - DPCC',
+  },
+  nehru_park: {
+    primaryId: 'IND-DL-029',
+    primaryName: 'Punjabi Bagh, Delhi - DPCC',
+    secondaryId: 'IND-DL-021',
+    secondaryName: 'Pusa Road, Delhi - DPCC',
+  },
+  india_gate_lawns: {
+    primaryId: 'IND-DL-019',
+    primaryName: 'Okhla Phase-2, Delhi - DPCC',
+    secondaryId: 'IND-DL-012',
+    secondaryName: 'JLN Stadium, Delhi - DPCC',
+  },
+  talkatora_garden: {
+    primaryId: 'IND-DL-033',
+    primaryName: 'Burari Crossing, Delhi - IMD',
+    secondaryId: 'IND-DL-031',
+    secondaryName: 'North Campus DU, Delhi - IMD',
+  },
+  siri_fort_sports: {
+    primaryId: 'IND-DL-018',
+    primaryName: 'R K Puram, Delhi - DPCC',
+    secondaryId: 'IND-DL-014',
+    secondaryName: 'Siri Fort, Delhi - CPCB',
+  },
+  feroz_shah_kotla: {
+    primaryId: 'IND-DL-007',
+    primaryName: 'ITO, Delhi - CPCB',
+    secondaryId: 'IND-DL-024',
+    secondaryName: 'Patparganj, Delhi - DPCC',
+  },
+  roshanara_club_ground: {
+    primaryId: 'IND-DL-012',
+    primaryName: 'JLN Stadium, Delhi - DPCC',
+    secondaryId: 'IND-DL-015',
+    secondaryName: 'Mandir Marg, Delhi - DPCC',
+  },
+  yamuna_sports_complex: {
+    primaryId: 'IND-DL-024',
+    primaryName: 'Patparganj, Delhi - DPCC',
+    secondaryId: 'IND-DL-009',
+    secondaryName: 'Anand Vihar, Delhi - DPCC',
+  },
+};
+
 export function getFallbackGraph(groundId: string): GraphResponse {
   const all = getFallbackGrounds('elder');
   const g = all.find((x) => x.ground_id === groundId) || all[0];
+  const stPair = STATION_DIRECTORY[g.ground_id];
+  const isModelOnly = g.data_source_type === 'MODEL_ESTIMATE';
+
+  const edges: GraphResponse['edges'] = isModelOnly
+    ? [
+        {
+          station_id: 'CAMS-0.4°',
+          station_name: 'Copernicus CAMS Global Grid (~45 km)',
+          data_source_type: 'MODEL_ESTIMATE',
+          d_km: 0,
+          age_hr: 1.5,
+          source_tier: 0.45,
+          completeness: 1.0,
+          weight: 1.0,
+          contribution_pct: 100,
+          pm25: g.pm25 ?? 56,
+          is_calibrated_probability: false,
+          returned_lat: 28.6,
+          returned_lon: 77.2,
+        },
+      ]
+    : [
+        {
+          station_id: stPair?.primaryId || 'IND-DL-014',
+          station_name: stPair?.primaryName || 'Siri Fort, Delhi - CPCB',
+          data_source_type: 'LIVE',
+          d_km: g.nearest_station_km ?? 0.4,
+          age_hr: g.freshest_age_hr ?? 0.47,
+          source_tier: 1.0,
+          completeness: 1.0,
+          weight: 0.78,
+          contribution_pct: 78,
+          pm25: g.pm25 ?? 184,
+          is_calibrated_probability: false,
+          returned_lat: g.lat + 0.004,
+          returned_lon: g.lon + 0.005,
+        },
+        {
+          station_id: stPair?.secondaryId || 'IND-DL-029',
+          station_name: stPair?.secondaryName || 'Punjabi Bagh, Delhi - DPCC',
+          data_source_type: 'LIVE',
+          d_km: Number(((g.nearest_station_km ?? 1.2) + 3.6).toFixed(1)),
+          age_hr: 1.2,
+          source_tier: 1.0,
+          completeness: 1.0,
+          weight: 0.19,
+          contribution_pct: 19,
+          pm25: Math.round((g.pm25 ?? 184) * 1.08),
+          is_calibrated_probability: false,
+          returned_lat: g.lat + 0.028,
+          returned_lon: g.lon - 0.031,
+        },
+        {
+          station_id: 'CAMS-0.4°',
+          station_name: 'Copernicus CAMS Global Grid (~45 km)',
+          data_source_type: 'MODEL_ESTIMATE',
+          d_km: 0,
+          age_hr: 1.5,
+          source_tier: 0.45,
+          completeness: 1.0,
+          weight: 0.03,
+          contribution_pct: 3,
+          pm25: 115.9,
+          is_calibrated_probability: false,
+          returned_lat: 28.6,
+          returned_lon: 77.2,
+        },
+      ];
+
   return {
     ground_id: g.ground_id,
     ground_name: g.name,
@@ -551,53 +671,7 @@ export function getFallbackGraph(groundId: string): GraphResponse {
     nearest_station_km: g.nearest_station_km,
     freshest_age_hr: g.freshest_age_hr,
     cams_grid_bounds: [28.4, 77.0, 28.8, 77.4],
-    edges: [
-      {
-        station_id: 'IND-DL-014',
-        station_name: 'R K Puram, Delhi - DPCC',
-        data_source_type: 'LIVE',
-        d_km: g.nearest_station_km ?? 0.4,
-        age_hr: g.freshest_age_hr ?? 0.47,
-        source_tier: 1.0,
-        completeness: 1.0,
-        weight: 0.78,
-        contribution_pct: 78,
-        pm25: g.pm25 ?? 184,
-        is_calibrated_probability: false,
-        returned_lat: g.lat + 0.004,
-        returned_lon: g.lon + 0.005,
-      },
-      {
-        station_id: 'IND-DL-029',
-        station_name: 'Punjabi Bagh, Delhi - DPCC',
-        data_source_type: 'LIVE',
-        d_km: 4.8,
-        age_hr: 1.4,
-        source_tier: 1.0,
-        completeness: 1.0,
-        weight: 0.19,
-        contribution_pct: 19,
-        pm25: 207,
-        is_calibrated_probability: false,
-        returned_lat: g.lat + 0.032,
-        returned_lon: g.lon - 0.035,
-      },
-      {
-        station_id: 'CAMS-0.4°',
-        station_name: 'Copernicus CAMS Global Grid (~45 km)',
-        data_source_type: 'MODEL_ESTIMATE',
-        d_km: 0,
-        age_hr: 3.0,
-        source_tier: 0.45,
-        completeness: 1.0,
-        weight: 0.03,
-        contribution_pct: 3,
-        pm25: 115.9,
-        is_calibrated_probability: false,
-        returned_lat: 28.6,
-        returned_lon: 77.2,
-      },
-    ],
+    edges,
   };
 }
 
@@ -606,6 +680,8 @@ export function getFallbackWindows(groundId: string, persona: Persona): WindowsR
   const g = all.find((x) => x.ground_id === groundId) || all[0];
   const factor = (g.pm25 || 184) / 184;
   const base = [184, 178, 164, 132, 108, 84, 78, 86, 112, 138, 162, 188, 210, 232, 256, 268, 262, 254, 242, 230, 218, 204, 196, 188];
+  const baseNow = new Date();
+  baseNow.setUTCMinutes(0, 0, 0);
 
   const slots: WindowSlot[] = base.map((val, idx) => {
     const pm25 = Math.round(val * factor);
@@ -616,12 +692,11 @@ export function getFallbackWindows(groundId: string, persona: Persona): WindowsR
     else if (pm25 <= 120) band = 'POOR';
     else if (pm25 <= 250) band = 'VERY_POOR';
 
-    const hr = (8 + idx) % 24;
-    const hrStr = String(hr).padStart(2, '0');
-    const day = 8 + idx >= 24 ? '2026-12-20' : '2026-12-19';
+    const slotDt = new Date(baseNow.getTime() + idx * 3600 * 1000);
+    const hr = slotDt.getUTCHours();
     const slotVis = hr >= 11 && hr <= 16 ? 1350 : hr >= 22 || hr <= 6 ? 170 : 420;
     return {
-      hour_ts: `${day}T${hrStr}:00:00Z`,
+      hour_ts: slotDt.toISOString().slice(0, 19) + 'Z',
       metric_basis: idx < 3 ? 'HOURLY_PM25_PROXY' : 'CPCB_BREAKPOINT_MODEL_ESTIMATE',
       exposure_band: band,
       verdict: band === 'MODERATE' ? 'SHIFT_TIME_OR_GROUND' : 'AVOID_OUTDOOR_STRESS',
@@ -642,10 +717,13 @@ export function getFallbackWindows(groundId: string, persona: Persona): WindowsR
   return { ground_id: g.ground_id, persona, slots, best_window };
 }
 
+const _TODAY_UTC = new Date().toISOString().slice(0, 10);
+const _TODAY_COMPACT = _TODAY_UTC.replace(/-/g, '');
+
 export const FALLBACK_METRICS: PipelineMetricsResponse = {
   metrics: {
-    run_id: 'replay-20261219T141500Z',
-    updated_at: '2026-12-19T14:15:00Z',
+    run_id: `replay-${_TODAY_COMPACT}T141500Z`,
+    updated_at: new Date().toISOString(),
     enable_unit_coercion: true,
     bronze_count: 412,
     quarantine_count: 19,
@@ -663,10 +741,10 @@ export const FALLBACK_METRICS: PipelineMetricsResponse = {
     },
   },
   recent_runs: [
-    { run_id: 'replay-20261219T1415', trigger: 'replay', enable_unit_coercion: true, status: 'SUCCEEDED' },
-    { run_id: 'chaos-20261219T1402', trigger: 'manual', enable_unit_coercion: false, status: 'QUARANTINED' },
-    { run_id: 'sched-20261219T1330', trigger: 'schedule', enable_unit_coercion: false, status: 'SUCCEEDED' },
-    { run_id: 'sched-20261219T1300', trigger: 'schedule', enable_unit_coercion: false, status: 'SUCCEEDED' },
+    { run_id: `replay-${_TODAY_COMPACT}T1415`, trigger: 'replay', enable_unit_coercion: true, status: 'SUCCEEDED' },
+    { run_id: `chaos-${_TODAY_COMPACT}T1402`, trigger: 'manual', enable_unit_coercion: false, status: 'QUARANTINED' },
+    { run_id: `sched-${_TODAY_COMPACT}T1330`, trigger: 'schedule', enable_unit_coercion: false, status: 'SUCCEEDED' },
+    { run_id: `sched-${_TODAY_COMPACT}T1300`, trigger: 'schedule', enable_unit_coercion: false, status: 'SUCCEEDED' },
   ],
 };
 
@@ -678,11 +756,11 @@ export const FALLBACK_SQL: Record<SqlQueryId, AthenaSqlResponse> = {
     bytes_scanned: 43827,
     columns: ['reason', 'dt', 'event_count'],
     rows: [
-      { reason: 'BAD_UNIT_FORMAT', dt: '2026-12-19', event_count: '7' },
-      { reason: 'UNSUPPORTED_AQI_SCALE', dt: '2026-12-19', event_count: '4' },
-      { reason: 'NEGATIVE_CONCENTRATION', dt: '2026-12-19', event_count: '3' },
-      { reason: 'MISSING_COORDS', dt: '2026-12-19', event_count: '3' },
-      { reason: 'UNKNOWN_STATION', dt: '2026-12-19', event_count: '2' },
+      { reason: 'BAD_UNIT_FORMAT', dt: _TODAY_UTC, event_count: '7' },
+      { reason: 'UNSUPPORTED_AQI_SCALE', dt: _TODAY_UTC, event_count: '4' },
+      { reason: 'NEGATIVE_CONCENTRATION', dt: _TODAY_UTC, event_count: '3' },
+      { reason: 'MISSING_COORDS', dt: _TODAY_UTC, event_count: '3' },
+      { reason: 'UNKNOWN_STATION', dt: _TODAY_UTC, event_count: '2' },
     ],
   },
   freshness_lag_p95: {

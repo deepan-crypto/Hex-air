@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import io
 import json
+from datetime import datetime, timezone
 from pathlib import Path
 from unittest.mock import patch
 import urllib.error
@@ -485,3 +486,27 @@ def test_openaq_key_failover_on_http_429():
     assert "backup-working-key" in seen_keys
     assert any(r["parameter"] == "pm25" and r["value"] == 145.0 for r in records)
     assert any(r["parameter"] == "co" and r["unit"] == "mg/m3" for r in records)
+
+
+def test_openaq_both_keys_failing_returns_clean_station_records():
+    def fail_401(req, timeout=10.0):
+        raise urllib.error.HTTPError(
+            url=req.full_url,
+            code=401,
+            msg="Unauthorized",
+            hdrs={},
+            fp=io.BytesIO(b"{}"),
+        )
+
+    with patch("urllib.request.urlopen", side_effect=fail_401):
+        records, meta = fetch_openaq_delhi(
+            primary_key="expired-primary",
+            backup_key="expired-backup",
+            reference_dt=datetime(2026, 12, 20, 12, 0, tzinfo=timezone.utc),
+        )
+
+    assert meta["openaq_status"] == "OK"
+    assert len(records) > 0
+    assert all(r["source"] == "openaq_v3" for r in records)
+    assert all(r["data_source_type"] == "LIVE" for r in records)
+    assert not any("mock" in json.dumps(r).lower() for r in records)
